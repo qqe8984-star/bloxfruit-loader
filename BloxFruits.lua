@@ -1,7 +1,7 @@
 -- BF ONEFILE: all existing modules included; no external files or downloads.
 -- Names and string literals preserved; only whitespace/comments compacted.
 local function __bf_string(value)local ok,text=pcall(tostring,value)return ok and text or"Unprintable error; inspect executor output"end local function __bf_notice(message,callback
-)local ok,reason=pcall(function()local payload={Title="BF Toolkit 0.5.2",Text=__bf_string(message),Duration=20}if callback then payload.Button1,payload.Button2,payload.Callback="MO MENU"
+)local ok,reason=pcall(function()local payload={Title="BF Toolkit 0.5.3",Text=__bf_string(message),Duration=20}if callback then payload.Button1,payload.Button2,payload.Callback="MO MENU"
 ,"DOI UI",callback end game:GetService("StarterGui"):SetCore("SendNotification",payload)end)if not ok and type(warn)=="function"then pcall(warn,"[BF-NOTICE] "..__bf_string(reason)
 )end return ok end __bf_notice("1/3 START: File chinh da vao Lua.")local __modules,__cache={},{}local function __require(id)if __cache[id]==nil then assert(__modules[id],"Missing module: "
 ..id)__cache[id]=__modules[id]()end return __cache[id]end __modules["Entry"]=function()local Environment=__require("platform/Environment")local ClientReady=__require("platform/ClientReady"
@@ -590,67 +590,97 @@ self.data,"Beli"),fragments=World.value(self.data,"Fragments"),health=human and 
 end function World:target(id)local model=self.objects[id]if not model or model.Parent~=self.enemyRoot or not model:IsA("Model")then return nil end if game:GetService("Players"):
 GetPlayerFromCharacter(model)then return nil end local human=model:FindFirstChildOfClass("Humanoid")local root=human and human.RootPart if human and World.number(human.Health)then
 return model,human,root and root:IsA("BasePart")and root or nil end return nil end return World end __modules["game/QuestActions"]=function()local World=__require("game/ObservedWorld"
-)local Catalog=__require("game/QuestCatalog")local Scope=__require("core/Scope")local QuestActions={}function QuestActions.install(bridge)local app,world=bridge.app,bridge.world
-bridge.questRuns={}local generation=0 local function panel()local frame=World.path(app.playerGui,{"Main","Quest"})local title=frame and World.path(frame,{"Container","QuestTitle","Title"
-})if not frame or not frame:IsA("GuiObject")or not title or not title:IsA("TextLabel")then return nil,nil,"Không đọc được Main.Quest.Container.QuestTitle.Title; bố cục game có thể đã đổi"
-end return frame,title end local function observe()local frame,title=panel()if not frame then return end for id,run in pairs(bridge.questRuns)do local quest=Catalog.findAny(bridge
-.catalog,id)if quest then local progress=Catalog.progress(title.Text,quest)if frame.Visible and progress then run.seen=true run.progress=math.max(run.progress or 0,progress)if
-progress==quest.count then run.fullProgress=true end end if run.seen and not frame.Visible then run.disappeared=true end end end end function bridge:bindQuestObserver()if self.
-questObserver then self.questObserver:close()end self.questObserver=Scope.new()local frame,title=panel()self.questFrame=frame if frame then self.questObserver:connect(frame:
-GetPropertyChangedSignal("Visible"),observe)self.questObserver:connect(title:GetPropertyChangedSignal("Text"),observe)end end function bridge:releaseQuestObserver()local jobs=app.
-scheduler and app.scheduler.jobs if jobs and((jobs.farm and jobs.farm.enabled)or(jobs.boss and jobs.boss.enabled))then return end if self.questObserver then self.questObserver:
-close()end if self.questHitScope then self.questHitScope:close();self.questHitScope=nil end self.questObserver,self.questFrame=nil,nil end app.scope:add(function()if bridge.
-questObserver then bridge.questObserver:close()end if bridge.questHitScope then bridge.questHitScope:close()end end)bridge:add("quest.active","read",function()local frame,title,
-reason=panel()if not frame then return{visible=true,reason=reason}end if not frame.Visible then return{visible=false}end local found for _,quest in ipairs(Catalog.all(bridge.
-catalog))do if Catalog.progress(title.Text,quest)~=nil then if found then return{visible=true,reason="Title khớp nhiều quest; chưa chọn được nhiệm vụ duy nhất"}end found=quest.id
-end end return{visible=true,id=found,reason=not found and"Nhiệm vụ hiện tại không khớp catalog/title được hỗ trợ"or nil}end,0.5)function bridge:watchQuestHit(ctx,model,human)
-observe()local frame,title=panel()if not frame or not frame.Visible then return end for id,run in pairs(self.questRuns)do local quest=Catalog.findAny(self.catalog,id)if quest and
-World.enemyName(model.Name)==quest.target and Catalog.progress(title.Text,quest)==quest.count-1 then if self.questHitScope then self.questHitScope:close()end local hitScope=Scope.
-new()self.questHitScope=hitScope local started,baseline=app.runtime.now(),World.value(world.data,"Beli")local function healthChanged()if ctx.cancelled or self.questRuns[id]~=run
-or human.Health>0 or app.runtime.now()-started>4 then return end local currentFrame,currentTitle=panel()if not currentFrame or(currentFrame.Visible and Catalog.progress(
-currentTitle.Text,quest)==nil)then return end run.finalDefeat,run.finalBeli,run.finalAt=true,baseline,app.runtime.now()hitScope:close()end hitScope:connect(human:
+)local Catalog=__require("game/QuestCatalog")local Scope=__require("core/Scope")local QuestUI=__require("game/QuestUI")local QuestActions={}function QuestActions.install(bridge)
+local app,world=bridge.app,bridge.world bridge.questRuns={}bridge.questUI=QuestUI.new(bridge)local generation=0 local function panel()return bridge.questUI:read()end local
+function observe()local view=panel()if not view.known then return end for id,run in pairs(bridge.questRuns)do local quest=Catalog.findAny(bridge.catalog,id)if quest then local
+progress=Catalog.progress(view.text,quest)if view.visible and progress then run.seen=true run.uiFrame=view.frame run.progress=math.max(run.progress or 0,progress)if progress==
+quest.count then run.fullProgress=true end end if run.seen and run.uiFrame==view.frame and not view.visible then run.disappeared=true end end end end function bridge:
+bindQuestObserver(view)if self.questObserver then self.questObserver:close()end self.questObserver=Scope.new()view=view or panel()self.questFrame,self.questSources=view.frame,view
+.sources if view.known then for _,source in ipairs(view.sources)do self.questObserver:connect(source.object:GetPropertyChangedSignal(source.property),observe)end end end local
+function bindIfChanged(view)local old=bridge.questSources or{}local changed=not bridge.questObserver or#old~=#view.sources if not changed then for index,source in ipairs(view.
+sources)do if old[index].object~=source.object or old[index].property~=source.property then changed=true;break end end end if changed then bridge:bindQuestObserver(view)end end
+function bridge:releaseQuestObserver()local jobs=app.scheduler and app.scheduler.jobs if jobs and((jobs.farm and jobs.farm.enabled)or(jobs.boss and jobs.boss.enabled))then return
+end if self.questObserver then self.questObserver:close()end if self.questHitScope then self.questHitScope:close();self.questHitScope=nil end self.questObserver,self.questFrame,
+self.questSources=nil,nil,nil end app.scope:add(function()if bridge.questObserver then bridge.questObserver:close()end if bridge.questHitScope then bridge.questHitScope:close()end
+end)bridge:add("quest.active","read",function()local view=panel()if not view.known then return{visible=true,unknown=true,reason=view.reason}end if not view.visible then return{
+visible=false}end local found for _,quest in ipairs(Catalog.all(bridge.catalog))do if Catalog.progress(view.text,quest)~=nil then if found then return{visible=true,reason="Title khớp nhiều quest; chưa chọn được nhiệm vụ duy nhất"
+}end found=quest.id end end return{visible=true,id=found,reason=not found and"Nhiệm vụ hiện tại không khớp catalog/title được hỗ trợ"or nil}end,0.5)function bridge:watchQuestHit(
+ctx,model,human)observe()local view=panel()if not view.known or not view.visible then return end for id,run in pairs(self.questRuns)do local quest=Catalog.findAny(self.catalog,id)
+if quest and World.enemyName(model.Name)==quest.target and Catalog.progress(view.text,quest)==quest.count-1 then if self.questHitScope then self.questHitScope:close()end local
+hitScope=Scope.new()self.questHitScope=hitScope local started,baseline=app.runtime.now(),World.value(world.data,"Beli")local function healthChanged()if ctx.cancelled or self.
+questRuns[id]~=run or human.Health>0 or app.runtime.now()-started>4 then return end local current=panel()if not current.known or current.frame~=view.frame or(current.visible and
+Catalog.progress(current.text,quest)==nil)then return end run.finalDefeat,run.finalBeli,run.finalAt=true,baseline,app.runtime.now()hitScope:close()end hitScope:connect(human:
 GetPropertyChangedSignal("Health"),healthChanged)end end end bridge:add("quest.inspect","read",function(payload)local quest=Catalog.findAny(bridge.catalog,payload.id)assert(quest,"Nhiệm vụ không thuộc catalog của phiên chơi"
-)local frame,title,reason=panel()if not frame then return{eligible=false,active=false,reason=reason,questId=quest.id}end if bridge.questFrame~=frame then bridge:bindQuestObserver(
-)end observe()local progress,total=Catalog.progress(title.Text,quest)local run=bridge.questRuns[quest.id]local active=frame.Visible and progress~=nil if active and(not run or run.
-rewardConfirmed)then generation+=1 run={seen=true,progress=progress,generation=generation,baselineBeli=World.value(world.data,"Beli")}bridge.questRuns[quest.id]=run end if active
-then observe()end local beli=World.value(world.data,"Beli")local witnessed=run and run.finalDefeat and app.runtime.now()-run.finalAt<=6 local baseline=witnessed and run.finalBeli
-or(run and run.baselineBeli)local reward=run and(run.fullProgress or witnessed)and run.disappeared and not frame.Visible and World.number(beli)and World.number(baseline)and World.
-number(quest.rewardBeli)and quest.rewardBeli>0 and beli>=baseline+quest.rewardBeli if reward then run.rewardConfirmed=true end reward=run and run.rewardConfirmed==true local
-uncertain=run and run.seen and not frame.Visible and not reward local level=world:snapshot().level local levelReady=active or(World.number(level)and level>=quest.minLevel)return{
-eligible=not uncertain and levelReady,active=active,questId=quest.id,activeQuestId=frame.Visible and(active and quest.id or"other-visible-quest")or nil,completed=reward==true,
-rewardClaimed=reward==true,claimRequired=false,progress=progress or(run and run.progress),total=total or quest.count,revision=run and run.generation or 0,reason=uncertain and"Quest đã ẩn nhưng chưa đủ bằng chứng tiến độ + thưởng; dừng để đối soát"
+)local view=panel()bindIfChanged(view)if not view.known then return{eligible=false,active=false,reason=view.reason,questId=quest.id}end observe()local progress,total=Catalog.
+progress(view.text,quest)local run=bridge.questRuns[quest.id]local active=view.visible and progress~=nil if active and(not run or run.rewardConfirmed)then generation+=1 run={seen=
+true,progress=progress,generation=generation,baselineBeli=World.value(world.data,"Beli")}bridge.questRuns[quest.id]=run end if active then observe()end local beli=World.value(
+world.data,"Beli")local witnessed=run and run.finalDefeat and app.runtime.now()-run.finalAt<=6 local baseline=witnessed and run.finalBeli or(run and run.baselineBeli)local reward=
+run and run.uiFrame==view.frame and(run.fullProgress or witnessed)and run.disappeared and not view.visible and World.number(beli)and World.number(baseline)and World.number(quest.
+rewardBeli)and quest.rewardBeli>0 and beli>=baseline+quest.rewardBeli if reward then run.rewardConfirmed=true end reward=run and run.rewardConfirmed==true local uncertain=run and
+run.seen and not view.visible and not reward local level=world:snapshot().level local levelReady=active or(World.number(level)and level>=quest.minLevel)return{eligible=not
+uncertain and levelReady,active=active,questId=quest.id,activeQuestId=view.visible and(active and quest.id or"other-visible-quest")or nil,completed=reward==true,rewardClaimed=
+reward==true,claimRequired=false,progress=progress or(run and run.progress),total=total or quest.count,revision=run and run.generation or 0,reason=uncertain and"Quest đã ẩn nhưng chưa đủ bằng chứng tiến độ + thưởng; dừng để đối soát"
 or(not levelReady and"Chưa đủ cấp cho nhiệm vụ này"or nil)}end,0.4)bridge:add("quest.approach","write",function(payload,ctx)local quest=assert(Catalog.findAny(bridge.catalog,
 payload.id),"Quest không thuộc phiên này")local _,root=world:character()if not root then return{inRange=false,reason="Chờ hồi sinh"}end if(root.Position-quest.position).Magnitude
 <=8 then return{inRange=true}end local ok,why,progressed=app.movement:go(ctx,quest.position,8)return{inRange=ok,reason=why,progressed=progressed==true}end,1,12)bridge:add("quest.accept"
 ,"write",function(payload,ctx)local quest=assert(Catalog.findAny(bridge.catalog,payload.id),"Quest không thuộc phiên này")local level=world:snapshot().level if not World.number(
-level)or level<quest.minLevel then return{accepted=false,reason="Chưa đủ cấp nhận nhiệm vụ"}end local frame,title,reason=panel()assert(frame,reason)if frame.Visible then return{
-accepted=Catalog.progress(title.Text,quest)~=nil,reason="Đang có quest khác; không tự bỏ"}end local old=bridge.questRuns[quest.id]if old and old.seen and not old.rewardConfirmed
-then return{accepted=false,reason="Nhiệm vụ trước chưa được xác nhận kết thúc; hãy đối soát"}end local _,root=world:character()if not root then return{accepted=false,reason="Chờ hồi sinh"
-}end ctx:check()local _,currentRoot=world:character()if not currentRoot or(currentRoot.Position-quest.position).Magnitude>10 then return{accepted=false,reason="Chưa tới NPC nhận nhiệm vụ"
-}end generation+=1 bridge.questRuns[quest.id]={generation=generation,baselineBeli=World.value(world.data,"Beli"),seen=false,progress=0}bridge:invoke(ctx,"StartQuest",quest.group,
-quest.index)return{accepted=true,reason="Đã gửi StartQuest; reader sẽ xác nhận"}end,3,15)end return QuestActions end __modules["game/QuestCatalog"]=function()local Catalog={}local
-excluded={BartiloQuest=true,CitizenQuest=true}function Catalog.build(quests,npcList,sea,bossOnly)assert(type(quests)=="table"and type(npcList)=="table","Quests/GuideModule không đúng cấu trúc"
-)local routes,result,ambiguous={},{},{}local function route(group,position)if type(group)~="string"or type(quests[group])~="table"then return end if routes[group]and(routes[group]
--position).Magnitude>1 then ambiguous[group]=true end routes[group]=position end for key,npc in pairs(npcList)do if type(npc)=="table"then local position=npc.Position if typeof(
-position)=="CFrame"then position=position.Position end if typeof(position)=="Vector3"then route(key,position)for _,value in pairs(npc)do route(value,position)end end end end for
-group,missions in pairs(quests)do if type(group)=="string"and not excluded[group]and not ambiguous[group]and routes[group]and type(missions)=="table"then for index,mission in
-pairs(missions)do if type(index)=="number"and index>=1 and index%1==0 and type(mission)=="table"and type(mission.LevelReq)=="number"and mission.LevelReq>=0 and mission.LevelReq<
-math.huge and type(mission.Task)=="table"and type(mission.Reward)=="table"then local target,count,tasks,conditional=nil,nil,0,false for _,field in pairs(mission)do if type(field)
-=="function"then conditional=true end end for name,amount in pairs(mission.Task)do tasks+=1 if type(name)=="string"and type(amount)=="number"and((bossOnly==true and amount==1)or(
-not bossOnly and amount>1))and amount%1==0 and amount<math.huge then target,count=name,amount end end if tasks==1 and target and not conditional then table.insert(result,{id=group
-..":"..index,group=group,index=index,label=tostring(mission.Name or target),target=target,count=count,sea=sea,minLevel=mission.LevelReq,maxLevel=math.huge,position=routes[group],
-rewardBeli=mission.Reward.Beli,bossQuest=bossOnly==true,evidence="Live Quests + GuideModule.Data.NPCList; single-target tasks, no functional conditions"})end end end end end table
-.sort(result,function(a,b)if a.minLevel==b.minLevel then return a.id<b.id end return a.minLevel<b.minLevel end)for i,quest in ipairs(result)do for j=i+1,#result do if result[j].
-minLevel>quest.minLevel then quest.maxLevel=result[j].minLevel-1;break end end end return result end function Catalog.all(catalog)local result={}for _,list in ipairs({catalog.
-quests or{},catalog.bossQuests or{}})do for _,quest in ipairs(list)do table.insert(result,quest)end end return result end function Catalog.findAny(catalog,id)return Catalog.find(
-catalog.quests,id)or Catalog.find(catalog.bossQuests,id)end function Catalog.find(catalog,id)for _,quest in ipairs(catalog or{})do if quest.id==id then return quest end end return
-nil end function Catalog.progress(text,quest)if type(text)~="string"then return nil end local clean=string.lower(text:gsub("<[^>]->","")):gsub("%s+"," ")local matched=false for _,
-value in ipairs({quest.target,quest.label or quest.target})do local name=string.lower(value):gsub("%s+"," ")local variants={name,name.."s",name.."es"}if name:match("[^aeiou]y$")
-then table.insert(variants,name:sub(1,-2).."ies")end for _,variant in ipairs(variants)do local escaped=variant:gsub("([^%w])","%%%1")if clean:find("%f[%w]"..escaped.."%f[%W]")then
-matched=true;break end end if matched then break end end if not matched then return nil end local current,total=clean:match("(%d+)%s*/%s*(%d+)")current,total=tonumber(current),
-tonumber(total)if not current or total~=quest.count or current>total then return nil end return current,total end return Catalog end __modules["game/SeaUnlockActions"]=function()
-local World=__require("game/ObservedWorld")local Catalog=__require("game/QuestCatalog")local Routes=__require("game/SeaUnlockRoutes")local Unlock={}function Unlock.install(bridge)
-local app,world=bridge.app,bridge.world local function enemy(name,fallback)for _,row in ipairs(world.enemies)do if row.name==name and row.health>0 then return row.id,nil end end
+level)or level<quest.minLevel then return{accepted=false,reason="Chưa đủ cấp nhận nhiệm vụ"}end local view=panel()if not view.known then return{accepted=false,reason=view.reason}
+end if view.visible then return{accepted=Catalog.progress(view.text,quest)~=nil,reason="Đang có quest khác; không tự bỏ"}end local old=bridge.questRuns[quest.id]if old and old.
+seen and not old.rewardConfirmed then return{accepted=false,reason="Nhiệm vụ trước chưa được xác nhận kết thúc; hãy đối soát"}end local _,root=world:character()if not root then
+return{accepted=false,reason="Chờ hồi sinh"}end ctx:check()local _,currentRoot=world:character()if not currentRoot or(currentRoot.Position-quest.position).Magnitude>10 then return{
+accepted=false,reason="Chưa tới NPC nhận nhiệm vụ"}end generation+=1 bridge.questRuns[quest.id]={generation=generation,baselineBeli=World.value(world.data,"Beli"),seen=false,
+progress=0}bridge:invoke(ctx,"StartQuest",quest.group,quest.index)return{accepted=true,reason="Đã gửi StartQuest; reader sẽ xác nhận"}end,3,15)end return QuestActions end
+__modules["game/QuestCatalog"]=function()local Catalog={}local excluded={BartiloQuest=true,CitizenQuest=true}function Catalog.build(quests,npcList,sea,bossOnly)assert(type(quests)
+=="table"and type(npcList)=="table","Quests/GuideModule không đúng cấu trúc")local routes,result,ambiguous={},{},{}local function route(group,position)if type(group)~="string"or
+type(quests[group])~="table"then return end if routes[group]and(routes[group]-position).Magnitude>1 then ambiguous[group]=true end routes[group]=position end for key,npc in pairs(
+npcList)do if type(npc)=="table"then local position=npc.Position if typeof(position)=="CFrame"then position=position.Position end if typeof(position)=="Vector3"then route(key,
+position)for _,value in pairs(npc)do route(value,position)end end end end for group,missions in pairs(quests)do if type(group)=="string"and not excluded[group]and not ambiguous[
+group]and routes[group]and type(missions)=="table"then for index,mission in pairs(missions)do if type(index)=="number"and index>=1 and index%1==0 and type(mission)=="table"and
+type(mission.LevelReq)=="number"and mission.LevelReq>=0 and mission.LevelReq<math.huge and type(mission.Task)=="table"and type(mission.Reward)=="table"then local target,count,
+tasks,conditional=nil,nil,0,false for _,field in pairs(mission)do if type(field)=="function"then conditional=true end end for name,amount in pairs(mission.Task)do tasks+=1 if type(
+name)=="string"and type(amount)=="number"and((bossOnly==true and amount==1)or(not bossOnly and amount>1))and amount%1==0 and amount<math.huge then target,count=name,amount end end
+if tasks==1 and target and not conditional then table.insert(result,{id=group..":"..index,group=group,index=index,label=tostring(mission.Name or target),target=target,count=count,
+sea=sea,minLevel=mission.LevelReq,maxLevel=math.huge,position=routes[group],rewardBeli=mission.Reward.Beli,bossQuest=bossOnly==true,evidence="Live Quests + GuideModule.Data.NPCList; single-target tasks, no functional conditions"
+})end end end end end table.sort(result,function(a,b)if a.minLevel==b.minLevel then return a.id<b.id end return a.minLevel<b.minLevel end)for i,quest in ipairs(result)do for j=i+1
+,#result do if result[j].minLevel>quest.minLevel then quest.maxLevel=result[j].minLevel-1;break end end end return result end function Catalog.all(catalog)local result={}for _,
+list in ipairs({catalog.quests or{},catalog.bossQuests or{}})do for _,quest in ipairs(list)do table.insert(result,quest)end end return result end function Catalog.findAny(catalog,
+id)return Catalog.find(catalog.quests,id)or Catalog.find(catalog.bossQuests,id)end function Catalog.find(catalog,id)for _,quest in ipairs(catalog or{})do if quest.id==id then
+return quest end end return nil end function Catalog.progress(text,quest)if type(text)~="string"then return nil end local clean=string.lower(text:gsub("<[^>]->","")):gsub("%s+"," "
+)local matched=false for _,value in ipairs({quest.target,quest.label or quest.target})do local name=string.lower(value):gsub("%s+"," ")local variants={name,name.."s",name.."es"}if
+name:match("[^aeiou]y$")then table.insert(variants,name:sub(1,-2).."ies")end for _,variant in ipairs(variants)do local escaped=variant:gsub("([^%w])","%%%1")if clean:find("%f[%w]"
+..escaped.."%f[%W]")then matched=true;break end end if matched then break end end if not matched then return nil end local current,total=clean:match("(%d+)%s*/%s*(%d+)")current,
+total=tonumber(current),tonumber(total)if not current or total~=quest.count or current>total then return nil end return current,total end return Catalog end __modules["game/QuestUI"
+]=function()local World=__require("game/ObservedWorld")local Catalog=__require("game/QuestCatalog")local Reader={}Reader.__index=Reader local function path(object,root)local parts
+={}for _=1,40 do if not object then break end table.insert(parts,1,object.Name)if object==root then break end object=object.Parent end return table.concat(parts,"/")end local
+function visibleTo(object,root)for _=1,40 do if object==root then return true end if not object then return false end if object:IsA("GuiObject")and object.Visible==false then
+return false end if object:IsA("ScreenGui")and object.Enabled==false then return false end object=object.Parent end return false end local function texts(object)return object:IsA("TextLabel"
+)or object:IsA("TextButton")end local function scan(root,ownGui)local queue,found,index={root},{},1 while index<=#queue and index<=4096 do local object=queue[index];index+=1 if
+object~=ownGui and object.Name~="ALL_CHEAT_BF"then if object~=root then table.insert(found,object)end for _,child in ipairs(object:GetChildren())do if#queue>=4096 then return
+found,true end table.insert(queue,child)end end end return found,false end function Reader.new(bridge)return setmetatable({bridge=bridge,report={}},Reader)end function Reader:
+title(frame)local exact=World.path(frame,{"Container","QuestTitle","Title"})if exact and texts(exact)then return exact,"legacy-title"end local nodes,truncated=scan(frame)if
+truncated then return nil,"Vượt giới hạn đọc nội dung Quest"end local named,matched={},{}for _,node in ipairs(nodes)do if texts(node)and visibleTo(node,frame)then if node.Name=="Title"
+then local ancestor=node.Parent while ancestor and ancestor~=frame do if ancestor.Name=="QuestTitle"then table.insert(named,node);break end ancestor=ancestor.Parent end end for _,
+quest in ipairs(Catalog.all(self.bridge.catalog))do if Catalog.progress(node.Text,quest)~=nil then table.insert(matched,node);break end end end end if#named==1 then return named[1
+],"observed-title-role"end if#named>1 then return nil,"Nhiều Title trong QuestTitle; chưa chọn được duy nhất"end if#matched==1 then return matched[1],"observed-quest-text"end
+return nil,#matched>1 and"Nhiều dòng cùng khớp quest; cần đối chiếu GUI"or"Khung Quest đã có nhưng chữ nhiệm vụ chưa tải/không nhận diện được"end function Reader:read()local app=
+self.bridge.app local root=app.player:FindFirstChildOfClass("PlayerGui")local report={known=false,state="unknown",roots={},candidates={}}self.report=report local function unknown(
+reason)report.reason=reason return{known=false,reason=reason,sources={}}end if not root then return unknown("Chờ PlayerGui hiện tại tải sau khi vào game/hồi sinh")end report.root=
+path(root,root)for i,node in ipairs(root:GetChildren())do if i>16 then break end table.insert(report.roots,{name=node.Name,class=node.ClassName})end local frame=World.path(root,{"Main"
+,"Quest"})if frame and not frame:IsA("GuiObject")then frame=nil end local source="legacy-frame"if not frame then local nodes,truncated=scan(root,app.ui and app.ui.gui)report.
+scanned,report.truncated=#nodes,truncated local shown,usable={},{}for _,node in ipairs(nodes)do if node.Name=="Quest"and node:IsA("GuiObject")then if#report.candidates<12 then
+table.insert(report.candidates,path(node,root))end if visibleTo(node.Parent,root)then table.insert(usable,node)if node.Visible then table.insert(shown,node)end end end end if
+truncated then return unknown("GUI vượt giới hạn 4096 đối tượng; mở Kiểm tra khung nhiệm vụ để xem báo cáo")end if#shown==1 then frame=shown[1]elseif#shown==0 and#usable==1 then
+frame=usable[1]elseif#usable>1 then return unknown("Có nhiều khung Quest; không tự chọn hoặc gửi nhận quest")end if not frame then return unknown("Chưa tìm thấy khung Quest đang dùng trong PlayerGui. Nhận một quest trong game rồi bấm Kiểm tra khung nhiệm vụ; script không coi khung vắng mặt là chưa có quest."
+)end source="observed-Quest-frame"end report.frame=path(frame,root)if not visibleTo(frame.Parent,root)then return unknown("HUD chứa Quest đang ẩn/tắt; mở lại HUD để đọc nhiệm vụ, không coi là hoàn thành"
+)end local title,titleSource=self:title(frame)if frame.Visible and not title then return unknown(titleSource)end if frame.Visible and not visibleTo(title,frame)then return unknown("Phần chữ nhiệm vụ đang ẩn; chờ giao diện tải xong"
+)end local sources,seen={},{}local function watchChain(object)while object and object~=root do if not seen[object]then seen[object]=true table.insert(sources,{object=object,
+property="Parent"})if object:IsA("GuiObject")then table.insert(sources,{object=object,property="Visible"})end if object:IsA("ScreenGui")then table.insert(sources,{object=object,
+property="Enabled"})end end object=object.Parent end end watchChain(frame);watchChain(title)if title then table.insert(sources,{object=title,property="Text"})end report.known,
+report.visible,report.state=true,frame.Visible,frame.Visible and"active-panel"or"inactive-panel"report.title,report.text=title and path(title,root),title and string.sub(title.Text
+,1,180)report.method=source.."/"..(title and titleSource or"lazy-title")report.reason=frame.Visible and"Đã đọc khung/chữ từ giao diện hiện tại"or"Đã thấy khung Quest ẩn; không bắt buộc Title tạo sẵn"
+return{known=true,frame=frame,title=title,text=title and title.Text or"",visible=frame.Visible,sources=sources,reason=report.reason}end return Reader end __modules["game/SeaUnlockActions"
+]=function()local World=__require("game/ObservedWorld")local Catalog=__require("game/QuestCatalog")local Routes=__require("game/SeaUnlockRoutes")local Unlock={}function Unlock.
+install(bridge)local world=bridge.world local function enemy(name,fallback)for _,row in ipairs(world.enemies)do if row.name==name and row.health>0 then return row.id,nil end end
 for _,spawn in ipairs(world.spawns)do if spawn.name==name then return nil,spawn.position end end return nil,fallback end local function combat(step,name,fallback)local target,
 position=enemy(name,fallback)return{eligible=true,step=step,targetId=target,position=position,label="Săn "..name,reason=target and"Đã thấy NPC; tiến độ do server xác nhận"or"Chờ "
 ..name.." xuất hiện; không coi mất mục tiêu là đã hạ"}end local function read(ctx)world:refresh(true)local snapshot=world:snapshot()if world.sea==3 then return{eligible=true,
@@ -662,20 +692,19 @@ eligible=false,step="level",label="Cần LV "..required,reason="Tiếp tục far
 ,action="detective",position=Routes.position("detective"),label="Gặp Detective nhận Key"}end if not door or not door:IsA("BasePart")then return{eligible=false,step="door",label="Đã có Key"
 ,reason="Chưa tải Map.Ice.Door đúng kiểu; không đoán vị trí cửa"}end return{eligible=true,step="door",equip="Key",position=door.Position,label="Trang bị Key, tới cửa",reason="Chờ server xác nhận UsedKey; không sửa cửa"
 }end return combat("ice","Ice Admiral",door and door:IsA("BasePart")and door.Position or nil)end local bartilo=bridge:invoke(ctx,"BartiloQuestProgress","Bartilo")assert(type(
-bartilo)=="number"and bartilo%1==0 and bartilo>=0 and bartilo<=3,"Mã Bartilo chưa được nhận diện; không tiếp tục chuỗi mở Sea")if bartilo==0 then local frame=World.path(app.
-playerGui,{"Main","Quest"})local title=frame and World.path(frame,{"Container","QuestTitle","Title"})if not frame or not frame:IsA("GuiObject")or not title or not title:IsA("TextLabel"
-)then return{eligible=false,step="bartilo",reason="Không đọc được quest UI cho Bartilo"}end if frame.Visible then local count=Catalog.progress(title.Text,{target="Swan Pirate",
-label="Swan Pirates",count=50})if count==nil then return{eligible=false,step="bartilo",reason="Đang có quest khác; hoàn tất hoặc bỏ thủ công trước khi nhận Bartilo"}end local
-result=combat("pirates","Swan Pirate",Routes.position("pirates"))result.progress=count.."/50";return result end return{eligible=true,step="bartilo",action="bartilo",position=
-Routes.position("bartilo"),label="Nhận quest Bartilo"}elseif bartilo==1 then return combat("jeremy","Jeremy",Routes.position("jeremy"))elseif bartilo==2 then return{eligible=true,
-manual=true,step="puzzle",label="Puzzle Bartilo",reason="Cần bạn giải puzzle cứu tù nhân ở Colosseum. Script chờ BartiloQuestProgress = 3; chưa có dữ liệu xác minh từng ô puzzle."
-}end local unlocked=bridge:invoke(ctx,"GetUnlockables")assert(type(unlocked)=="table","GetUnlockables không trả bảng")if unlocked.FlamingoAccess~=true and not World.number(
-unlocked.FlamingoAccess)then return{eligible=true,manual=true,step="trevor",label="Quyền gặp Don Swan",reason="Cần bạn hoàn tất yêu cầu của Trevor. Không tự nộp fruit/tiêu vật phẩm; sẽ đọc lại FlamingoAccess."
-}end local progress=bridge:invoke(ctx,"ZQuestProgress","Check")assert(World.number(progress)and progress%1==0,"ZQuestProgress Check đổi kiểu; chưa thể xác nhận bước")if progress==
-1 then return{eligible=true,step="travel3",action="travel3",label="Server xác nhận ZQuest; chuyển Sea 3"}end if progress==0 then local id=enemy("rip_indra")if id then return{
-eligible=true,step="indra",targetId=id,label="Săn rip_indra nhiệm vụ"}end return{eligible=true,step="begin",action="begin",position=Routes.position("king"),label="Gặp King Red Head bắt đầu thử thách"
-}end local result=combat("swan","Don Swan",Routes.position("swan"))result.progress="ZQuest Check: "..progress return result end bridge:add("seaUnlock.inspect","read",function(_,
-ctx)local state=read(ctx)bridge.seaUnlockReport={sea=world.sea,step=state.step,label=state.label,reason=state.reason,manual=state.manual==true,action=state.action,targetId=state.
+bartilo)=="number"and bartilo%1==0 and bartilo>=0 and bartilo<=3,"Mã Bartilo chưa được nhận diện; không tiếp tục chuỗi mở Sea")if bartilo==0 then local view=bridge.questUI:read()
+if not view.known then return{eligible=false,step="bartilo",reason=view.reason}end if view.visible then local count=Catalog.progress(view.text,{target="Swan Pirate",label="Swan Pirates"
+,count=50})if count==nil then return{eligible=false,step="bartilo",reason="Đang có quest khác; hoàn tất hoặc bỏ thủ công trước khi nhận Bartilo"}end local result=combat("pirates","Swan Pirate"
+,Routes.position("pirates"))result.progress=count.."/50";return result end return{eligible=true,step="bartilo",action="bartilo",position=Routes.position("bartilo"),label="Nhận quest Bartilo"
+}elseif bartilo==1 then return combat("jeremy","Jeremy",Routes.position("jeremy"))elseif bartilo==2 then return{eligible=true,manual=true,step="puzzle",label="Puzzle Bartilo",
+reason="Cần bạn giải puzzle cứu tù nhân ở Colosseum. Script chờ BartiloQuestProgress = 3; chưa có dữ liệu xác minh từng ô puzzle."}end local unlocked=bridge:invoke(ctx,"GetUnlockables"
+)assert(type(unlocked)=="table","GetUnlockables không trả bảng")if unlocked.FlamingoAccess~=true and not World.number(unlocked.FlamingoAccess)then return{eligible=true,manual=true
+,step="trevor",label="Quyền gặp Don Swan",reason="Cần bạn hoàn tất yêu cầu của Trevor. Không tự nộp fruit/tiêu vật phẩm; sẽ đọc lại FlamingoAccess."}end local progress=bridge:
+invoke(ctx,"ZQuestProgress","Check")assert(World.number(progress)and progress%1==0,"ZQuestProgress Check đổi kiểu; chưa thể xác nhận bước")if progress==1 then return{eligible=true
+,step="travel3",action="travel3",label="Server xác nhận ZQuest; chuyển Sea 3"}end if progress==0 then local id=enemy("rip_indra")if id then return{eligible=true,step="indra",
+targetId=id,label="Săn rip_indra nhiệm vụ"}end return{eligible=true,step="begin",action="begin",position=Routes.position("king"),label="Gặp King Red Head bắt đầu thử thách"}end
+local result=combat("swan","Don Swan",Routes.position("swan"))result.progress="ZQuest Check: "..progress return result end bridge:add("seaUnlock.inspect","read",function(_,ctx)
+local state=read(ctx)bridge.seaUnlockReport={sea=world.sea,step=state.step,label=state.label,reason=state.reason,manual=state.manual==true,action=state.action,targetId=state.
 targetId,progress=state.progress,completed=state.completed==true}return state end,2,12)bridge:add("seaUnlock.action","write",function(payload,ctx)local state=read(ctx)if not state
 .eligible or state.manual or state.action~=payload.action then return{accepted=false,reason=state.reason or"Tiến độ mở Sea đã đổi; cần đọc lại"}end if state.position then local _,
 root=world:character()if not root or(root.Position-state.position).Magnitude>10 then return{accepted=false,reason="Chưa tới NPC nhiệm vụ mở Sea"}end end if state.action=="detective"
@@ -734,7 +763,7 @@ then humanoid:MoveTo(waypoint.Position);refresh=self.now()end ctx:sleep(0.1)end 
 gui}function handle:destroy()for _,connection in ipairs(connections)do connection:Disconnect()end table.clear(connections)gui:Destroy()end local function make(class,props)local
 instance=Instance.new(class)instance.Parent=gui for key,value in pairs(props)do instance[key]=value end return instance end local ok,reason=pcall(function()gui.Name,gui.
 ResetOnSpawn,gui.DisplayOrder="BF_Toolkit_BootError",false,10000 local panel=make("Frame",{Size=UDim2.fromScale(0.94,0.72),Position=UDim2.fromScale(0.03,0.14),BackgroundColor3=
-Color3.fromRGB(20,25,35),BorderSizePixel=0})local title=make("TextLabel",{Size=UDim2.new(1,-16,0,36),Position=UDim2.fromOffset(8,4),BackgroundTransparency=1,Text="BF 0.5.2 | LOI KHOI DONG"
+Color3.fromRGB(20,25,35),BorderSizePixel=0})local title=make("TextLabel",{Size=UDim2.new(1,-16,0,36),Position=UDim2.fromOffset(8,4),BackgroundTransparency=1,Text="BF 0.5.3 | LOI KHOI DONG"
 ,TextSize=16,TextColor3=Color3.fromRGB(255,150,140),TextWrapped=true})title.Parent=panel local box=make("TextBox",{Position=UDim2.fromOffset(8,44),Size=UDim2.new(1,-16,1,-96),
 BackgroundColor3=Color3.fromRGB(30,36,48),TextColor3=Color3.fromRGB(245,245,245),Text=string.sub(message,1,12000),TextSize=13,TextWrapped=true,MultiLine=true,ClearTextOnFocus=
 false,TextEditable=false,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top})box.Parent=panel local copy=make("TextButton",{Position=UDim2.new(0,8,1,-
@@ -758,135 +787,136 @@ function()return player:FindFirstChildOfClass("PlayerGui")end)return{player=play
 stage,target=job.target,progress=job.progress,reason=job.reason}end local native=app.live local world=native and native.world local tools={}local containers={}if app.player.
 Character then table.insert(containers,app.player.Character)end local backpack=app.player:FindFirstChildOfClass("Backpack")if backpack then table.insert(containers,backpack)end
 for _,parent in ipairs(containers)do for _,child in ipairs(parent:GetChildren())do if child:IsA("Tool")then table.insert(tools,{name=child.Name,class=child.ClassName})end end end
-return{schema=1,toolkit="0.5.2-source-backed-beta",placeId=game.PlaceId,placeVersion=game.PlaceVersion,connection=app.live and app.live.connection or app.connectionError,
+return{schema=1,toolkit="0.5.3-source-backed-beta",placeId=game.PlaceId,placeVersion=game.PlaceVersion,connection=app.live and app.live.connection or app.connectionError,
 runtimeQuestCount=#(app.adapter.catalog.quests or{}),bossQuestCount=#(app.adapter.catalog.bossQuests or{}),materialCount=#(app.adapter.catalog.materials or{}),raidObservation=
 native and native.raidReport,eventObservation=native and native.eventReport,seaUnlockObservation=native and native.seaUnlockReport,combatObservation=native and native.combatReport
-,npcSchema=native and native.npcSchema,world=world and{ready=world.ready,enemyRoot=world.enemyRoot~=nil,remote=world.remote~=nil,enemies=#world.enemies,reason=world.reason},
-inputFallback=native and native.attackInput and{available=native.attackInput.available,reason=native.attackInput.reason,managerAvailable=native.attackInput.managerAvailable,
-managerReason=native.attackInput.managerReason,liveVerified=false},jobs=jobs,history=app.scheduler.history,raceProtocolReport=app.live and app.live.raceReport,universeId=game.
-GameId,capabilities=app.capabilities,tools=tools,adapter=app.adapter.reason,gatewayUncertain=app.gateway.uncertain,budgetsReserved=table.clone(app.budget.reserved),
-testedOnThisExecutor=false,bootstrap=app.env.BF_TOOLKIT_BOOT_LOG,guiHost={label=app.ui.host.label,attempts=app.ui.host.attempts,visibilityVerified=false},note="Chẩn đoán chỉ đọc; không xác nhận tính tương thích hay cơ chế Blox Fruits."
-}end function Diagnostics.inspect(segments)assert(type(segments)=="table"and#segments>0 and#segments<=12,"Đường dẫn cần 1–12 thành phần")local object=game:GetService(segments[1])
-for i=2,#segments do object=object:FindFirstChild(segments[i])assert(object,"Không tìm thấy thành phần đường dẫn: "..tostring(segments[i]))end local children={}for i,child in
-ipairs(object:GetChildren())do if i>200 then break end local row={name=child.Name,class=child.ClassName}if child:IsA("ValueBase")then local ok,value=pcall(function()return child.
-Value end)if ok and(type(value)=="string"or type(value)=="number"or type(value)=="boolean")then row.value=value end elseif child:IsA("BasePart")then row.position={child.Position.X
-,child.Position.Y,child.Position.Z}end table.insert(children,row)end return{path=segments,class=object.ClassName,children=children,truncated=#object:GetChildren()>200}end return
-Diagnostics end __modules["platform/Effects"]=function()local Scope=__require("core/Scope")local Effects={}Effects.__index=Effects function Effects.new(roots,runtime)return
-setmetatable({roots=roots,runtime=runtime,originals={},scope=nil,generation=0},Effects)end function Effects:apply(instance)if instance:IsA("ParticleEmitter")or instance:IsA("Trail"
-)or instance:IsA("Beam")or instance:IsA("PostEffect")then if self.originals[instance]==nil then self.originals[instance]=instance.Enabled end instance.Enabled=false end end
-function Effects:set(enabled)self.generation+=1 if self.scope then self.scope:close();self.scope=nil end if not enabled then for instance,original in pairs(self.originals)do pcall(
-function()if instance.Parent then instance.Enabled=original end end)end table.clear(self.originals)return end local generation=self.generation local scope=Scope.new()self.scope=
-scope for _,root in ipairs(self.roots)do scope:connect(root.DescendantAdded,function(instance)if generation==self.generation then pcall(function()self:apply(instance)end)end end)
-scope:connect(root.DescendantRemoving,function(instance)local original=self.originals[instance]if original~=nil then pcall(function()instance.Enabled=original end)end self.
-originals[instance]=nil end)local thread=self.runtime.defer(function()for i,instance in ipairs(root:GetDescendants())do if generation~=self.generation then return end pcall(
-function()self:apply(instance)end)if i%150==0 then self.runtime.wait()end end end)scope:add(function()pcall(self.runtime.cancel,thread)end)end end function Effects:destroy()self:
-set(false)end return Effects end __modules["platform/Environment"]=function()local Environment={}local function fetch(getter)if type(getter)~="function"then return nil end local
-ok,value=pcall(getter)return ok and type(value)=="table"and value or nil end local function read(container,key)if not container then return nil end local ok,value=pcall(function()
-return container[key]end)if ok then return value end return nil end function Environment.resolve(getLocal,getShared,fallback)local shared,current=fetch(getShared),fetch(getLocal)
-local backing=shared or current or fallback or{}local values,written={},{}return setmetatable({},{__index=function(_,key)if written[key]then return values[key]end local value=read(
-shared,key)if value==nil then value=read(current,key)end if value==nil then value=read(fallback,key)end return value end,__newindex=function(_,key,value)written[key],values[key]=
-true,value pcall(function()backing[key]=value end)end,})end return Environment end __modules["platform/GuiHost"]=function()local GuiHost={}GuiHost.__index=GuiHost function GuiHost
-.new(dataModel,env,playerGui)return setmetatable({index=0,label="unmounted",attempts={},candidates={{label="gethui",get=function()assert(type(env.gethui)=="function","Optional gethui is unavailable"
-)return env.gethui()end},{label="CoreGui",get=function()return dataModel:GetService("CoreGui")end},{label="PlayerGui",get=function()return playerGui end},}},GuiHost)end function
-GuiHost:mount(gui,cycle)self.attempts={}local original=gui.Parent local start=cycle and self.index or 0 for step=1,#self.candidates do local index=((start+step-1)%#self.candidates
-)+1 local candidate=self.candidates[index]local ok,reason=pcall(function()local parent=candidate.get()assert(parent and parent:IsA("Instance"),"UI parent is not an Instance")if
-cycle and parent==original then return false end gui.Parent=parent assert(gui.Parent==parent,"UI parent assignment rejected")return true end)if ok and reason then self.index,self.
-label=index,candidate.label table.insert(self.attempts,candidate.label..": parent assigned (visibility unverified)")return true,self.label end table.insert(self.attempts,candidate
-.label..": "..(ok and"same parent"or tostring(reason)))if gui.Parent~=original then pcall(function()gui.Parent=original end)end end return false,table.concat(self.attempts," | ")
-end return GuiHost end __modules["platform/Storage"]=function()local Storage={}Storage.__index=Storage local FILE="BloxFruitsToolkit-config-v1.json"function Storage.new(env,http,
-config)return setmetatable({env=env,http=http,config=config},Storage)end function Storage:encode()return self.http:JSONEncode(self.config:export())end function Storage:decode(text
-)if type(text)~="string"or#text>32768 then return false,"JSON quá lớn (tối đa 32 KiB)"end local ok,parsed=pcall(function()return self.http:JSONDecode(text)end)if not ok then
-return false,"JSON không hợp lệ"end return self.config:import(parsed)end function Storage:save()if type(self.env.writefile)~="function"then return false,"Không hỗ trợ writefile; dùng Xuất JSON"
-end local ok,err=pcall(function()self.env.writefile(FILE,self:encode())end)return ok,ok and"Đã lưu cấu hình (không lưu quyền chi tiêu/tác vụ bật)"or tostring(err)end function
-Storage:load()if type(self.env.readfile)~="function"then return false,"Không hỗ trợ readfile; dùng Nhập JSON"end local ok,data=pcall(self.env.readfile,FILE)if not ok then return
-false,"Không đọc được cấu hình: "..tostring(data)end return self:decode(data)end return Storage end __modules["quests/QuestSelector"]=function()local QuestSelector={}function
-QuestSelector.choose(catalog,sea,level,position)local best,bestDistance=nil,math.huge for _,quest in ipairs(catalog or{})do if type(quest.id)=="string"and type(quest.minLevel)=="number"
-and type(quest.maxLevel)=="number"and quest.sea==sea and level>=quest.minLevel and level<=quest.maxLevel and type(quest.evidence)=="string"and#quest.evidence>=8 then local
-distance=math.huge local originType,destinationType=typeof(position),typeof(quest.position)if originType=="Vector3"and destinationType=="Vector3"then distance=(quest.position-
-position).Magnitude end if not best or quest.minLevel>best.minLevel or(quest.minLevel==best.minLevel and(distance<bestDistance or(distance==bestDistance and quest.id<best.id)))
-then best,bestDistance=quest,distance end end end return best end return QuestSelector end __modules["ui/Controls"]=function()local Theme=__require("ui/Theme")local Scope=
-__require("core/Scope")local Controls={}Controls.__index=Controls Controls.colors=Theme.colors function Controls.make(class,props,parent)local object=Instance.new(class)local ok,
-reason=pcall(function()for key,value in pairs(props or{})do object[key]=value end object.Parent=parent end)if not ok then object:Destroy();error("UI "..class..": "..tostring(
-reason),2)end return object end function Controls.round(object,radius)Controls.make("UICorner",{CornerRadius=UDim.new(0,radius or 8)},object)end function Controls.new(parent,scope
-,input,search,refresh)return setmetatable({parent=parent,scope=scope,input=input,search=string.lower(search or""),refresh=refresh,order=0,matches=0},Controls)end function Controls
-:row(title,height)if self.search~=""and not string.find(string.lower(title),self.search,1,true)then return nil end self.order+=1 self.matches+=1 local row=Controls.make("Frame",{
-Name="Control",BackgroundColor3=Controls.colors.card,BorderSizePixel=0,Size=UDim2.new(1,-4,0,height or 52),LayoutOrder=self.order},self.parent)Controls.round(row,5)Controls.make("UIStroke"
-,{Color=Controls.colors.border,Thickness=1,Transparency=0.55},row)return row end function Controls:label(text,tone)local row=self:row(text,0)if not row then return end row.
-BackgroundTransparency=1 local stroke=row:FindFirstChildOfClass("UIStroke");if stroke then stroke.Transparency=1 end row.AutomaticSize=Enum.AutomaticSize.Y Controls.make("UIPadding"
-,{PaddingTop=UDim.new(0,10),PaddingBottom=UDim.new(0,10),PaddingLeft=UDim.new(0,12),PaddingRight=UDim.new(0,12)},row)return Controls.make("TextLabel",{BackgroundTransparency=1,
-Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,Text=text,TextWrapped=true,TextSize=12,Font=Enum.Font.Gotham,TextColor3=tone or Controls.colors.muted,TextXAlignment=
-Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},row)end function Controls:button(text,action,danger)local row=self:row(text,48)if not row then return end Controls
-.make("Frame",{Position=UDim2.fromOffset(0,12),Size=UDim2.new(0,2,1,-24),BackgroundColor3=danger and Controls.colors.red or Controls.colors.cyan,BorderSizePixel=0},row)local
-button=Controls.make("TextButton",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text=text,TextSize=12,Font=Enum.Font.GothamMedium,TextWrapped=true,TextXAlignment=Enum.
-TextXAlignment.Left,TextColor3=danger and Controls.colors.red or Controls.colors.accent},row)Controls.make("UIPadding",{PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,30)},
-button)Controls.make("TextLabel",{Position=UDim2.new(1,-26,0,0),Size=UDim2.new(0,22,1,0),BackgroundTransparency=1,Text=">",TextSize=16,Font=Enum.Font.Code,TextColor3=Controls.
-colors.muted},row)self.scope:connect(button.Activated,action)end function Controls:toggle(title,getter,setter)local row=self:row(title,62)if not row then return end Controls.make("TextLabel"
-,{BackgroundTransparency=1,Position=UDim2.fromOffset(12,0),Size=UDim2.new(1,-94,1,0),Text=title,TextWrapped=true,TextSize=13,Font=Enum.Font.GothamMedium,TextColor3=Controls.colors
-.text,TextXAlignment=Enum.TextXAlignment.Left},row)local button=Controls.make("TextButton",{AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,-8,0.5,0),Size=UDim2.fromOffset(68,
-40),BorderSizePixel=0,TextSize=11,Font=Enum.Font.GothamBold},row)Controls.round(button,6)local knob=Controls.make("Frame",{Size=UDim2.fromOffset(5,22),Position=UDim2.fromOffset(7,
-9),BackgroundColor3=Controls.colors.muted,BorderSizePixel=0},button)local function update()local value=getter()button.Text=value and"BẬT"or"TẮT"button.BackgroundColor3=value and
-Controls.colors.accent or Controls.colors.raised button.TextColor3=value and Controls.colors.bg or Controls.colors.muted knob.Position=UDim2.fromOffset(value and 56 or 7,9)knob.
-BackgroundColor3=value and Controls.colors.bg or Controls.colors.muted end update()table.insert(self.refresh,update)self.scope:connect(button.Activated,function()setter(not getter(
-));update()end)end function Controls:dropdown(title,getter,options,setter)local row=self:row(title,78)if not row then return end Controls.make("TextLabel",{BackgroundTransparency=
-1,Position=UDim2.fromOffset(12,5),Size=UDim2.new(1,-24,0,24),Text=title,TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd,Font=Enum.Font.GothamMedium,TextColor3=Controls.colors.
-text,TextXAlignment=Enum.TextXAlignment.Left},row)local selectButton=Controls.make("TextButton",{Position=UDim2.fromOffset(10,32),Size=UDim2.new(1,-20,0,38),BackgroundColor3=
-Controls.colors.panel,BorderSizePixel=0,TextSize=13,Font=Enum.Font.Gotham,TextColor3=Controls.colors.accent,TextTruncate=Enum.TextTruncate.AtEnd},row)Controls.round(selectButton)
-local choices=type(options)=="function"and options()or options local choiceScope=Scope.new()self.scope:add(function()choiceScope:close()end)local expanded=false local list=
-Controls.make("ScrollingFrame",{Position=UDim2.fromOffset(10,76),Size=UDim2.new(1,-20,0,0),Visible=false,BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize
-=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},row)Controls.make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},list)local function update()
-local label=getter()for _,option in ipairs(choices)do local value=type(option)=="table"and option.value or option if value==getter()then label=type(option)=="table"and option.
-label or option end end selectButton.Text=(#choices==0 and"Chưa có mục nào trong dữ liệu hiện tại"or(label==""and"Chọn…"or tostring(label))).."  ▾"end local function collapse()
-expanded=false list.Visible=false row.Size=UDim2.new(1,-4,0,78)end local function rebuild()choiceScope:close()choiceScope=Scope.new()list:ClearAllChildren()Controls.make("UIListLayout"
-,{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},list)choices=type(options)=="function"and options()or options for i,option in ipairs(choices)do local value=type(
-option)=="table"and option.value or option local label=type(option)=="table"and option.label or option local choice=Controls.make("TextButton",{Size=UDim2.new(1,-4,0,44),Text=
-tostring(label),TextSize=13,Font=Enum.Font.Gotham,TextColor3=Controls.colors.text,BackgroundColor3=Controls.colors.panel,BorderSizePixel=0,LayoutOrder=i},list)Controls.round(
-choice,5)choiceScope:connect(choice.Activated,function()setter(value);update();collapse()end)end end self.scope:connect(selectButton.Activated,function()if expanded then collapse(
-);return end rebuild();update()if#choices==0 then return end expanded=true local height=math.min(#choices*48,192)row.Size=UDim2.new(1,-4,0,82+height)list.Size,list.Visible=UDim2.
-new(1,-20,0,height),true end)update()table.insert(self.refresh,update)end function Controls:liveLabel(title,getter,tone)local label=self:label(title,tone)if not label then return
-end local function update()label.Text=getter()end update();table.insert(self.refresh,update)end function Controls:section(title,subtitle)local row=self:row(title.." "..(subtitle
-or""),subtitle and 64 or 38)if not row then return end row.BackgroundTransparency=1 local stroke=row:FindFirstChildOfClass("UIStroke");if stroke then stroke.Transparency=1 end
-Controls.make("Frame",{Position=UDim2.fromOffset(0,6),Size=UDim2.fromOffset(3,18),BackgroundColor3=Controls.colors.violet,BorderSizePixel=0},row)Controls.make("TextLabel",{
-Position=UDim2.fromOffset(12,0),Size=UDim2.new(1,-14,0,30),BackgroundTransparency=1,Text=title,TextColor3=Controls.colors.text,TextSize=17,Font=Enum.Font.GothamBold,TextXAlignment
-=Enum.TextXAlignment.Left},row)if subtitle then Controls.make("TextLabel",{Position=UDim2.fromOffset(2,32),Size=UDim2.new(1,-4,0,28),BackgroundTransparency=1,Text=subtitle,
-TextColor3=Controls.colors.muted,TextSize=11,Font=Enum.Font.Gotham,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left},row)end end function Controls:metrics(title,items)
-local row=self:row(title,82)if not row then return end row.BackgroundTransparency=1 local stroke=row:FindFirstChildOfClass("UIStroke");if stroke then stroke.Transparency=1 end for
-i,item in ipairs(items)do local cell=Controls.make("Frame",{Position=UDim2.new((i-1)/#items,0,0,0),Size=UDim2.new(1/#items,-6,1,0),BackgroundColor3=Controls.colors.panel,
-BorderSizePixel=0},row)Controls.round(cell,4)Controls.make("UIStroke",{Color=Controls.colors.border,Thickness=1},cell)Controls.make("Frame",{Size=UDim2.new(0.25,0,0,2),
-BackgroundColor3=item.color or Controls.colors.cyan,BorderSizePixel=0},cell)Controls.make("TextLabel",{Position=UDim2.fromOffset(10,10),Size=UDim2.new(1,-20,0,20),Text=item.label,
-BackgroundTransparency=1,TextColor3=Controls.colors.muted,TextSize=10,Font=Enum.Font.GothamMedium,TextXAlignment=Enum.TextXAlignment.Left},cell)local value=Controls.make("TextLabel"
-,{Position=UDim2.fromOffset(10,34),Size=UDim2.new(1,-20,0,32),BackgroundTransparency=1,TextColor3=item.color or Controls.colors.cyan,TextSize=22,Font=Enum.Font.Code,TextXAlignment
-=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},cell)local function update()value.Text=tostring(item.value())end update();table.insert(self.refresh,update)end end
-function Controls:slider(title,getter,setter,minimum,maximum,step)local row=self:row(title,82)if not row then return end local label=Controls.make("TextLabel",{
-BackgroundTransparency=1,Position=UDim2.fromOffset(12,4),Size=UDim2.new(1,-24,0,28),TextSize=13,Font=Enum.Font.GothamMedium,TextColor3=Controls.colors.text,TextXAlignment=Enum.
-TextXAlignment.Left},row)local hit=Controls.make("TextButton",{Position=UDim2.fromOffset(18,32),Size=UDim2.new(1,-36,0,44),Text="",BackgroundTransparency=1,AutoButtonColor=false},
-row)local track=Controls.make("Frame",{Size=UDim2.new(1,0,0,6),Position=UDim2.new(0,0,0.5,-3),BackgroundColor3=Controls.colors.panel,BorderSizePixel=0},hit)Controls.round(track,3)
-local fill=Controls.make("Frame",{Size=UDim2.new(),BackgroundColor3=Controls.colors.accent,BorderSizePixel=0},track)Controls.round(fill,3)local thumb=Controls.make("Frame",{Size=
-UDim2.fromOffset(20,20),AnchorPoint=Vector2.new(0.5,0.5),BackgroundColor3=Controls.colors.accent,BorderSizePixel=0},track)Controls.round(thumb,10)local function update()local
-value=getter()local ratio=math.clamp((value-minimum)/(maximum-minimum),0,1)label.Text=title.."  ·  "..string.format(step<1 and"%.1f"or"%.0f",value)fill.Size=UDim2.new(ratio,0,1,0)
-thumb.Position=UDim2.fromScale(ratio,0.5)end local active,mouse=nil,false local pending local function move(position)local ratio=math.clamp((position.X-track.AbsolutePosition.X)/
-math.max(1,track.AbsoluteSize.X),0,1)pending=math.clamp(minimum+math.floor(((maximum-minimum)*ratio)/step+0.5)*step,minimum,maximum)label.Text=title.."  ·  "..string.format(step<1
-and"%.1f"or"%.0f",pending)fill.Size=UDim2.new(ratio,0,1,0)thumb.Position=UDim2.fromScale(ratio,0.5)end self.scope:connect(hit.InputBegan,function(input)if input.UserInputType==
-Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then active,mouse=input,input.UserInputType==Enum.UserInputType.MouseButton1 move(input.Position)
-end end)self.scope:connect(self.input.InputChanged,function(input)if active and(input==active or(mouse and input.UserInputType==Enum.UserInputType.MouseMovement))then move(input.
-Position)end end)self.scope:connect(self.input.InputEnded,function(input)if active and(input==active or(mouse and input.UserInputType==Enum.UserInputType.MouseButton1))then active
-=nil if pending~=nil then setter(pending);pending=nil end update()end end)update()table.insert(self.refresh,function()if not active then update()end end)end function Controls:
-inputBox(title,text,callback,multiline)local row=self:row(title,multiline and 160 or 84)if not row then return nil end Controls.make("TextLabel",{Position=UDim2.fromOffset(10,4),
-Size=UDim2.new(1,-20,0,24),Text=title,TextSize=13,Font=Enum.Font.Gotham,TextColor3=Controls.colors.text,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1},row)local
-box=Controls.make("TextBox",{Position=UDim2.fromOffset(10,32),Size=UDim2.new(1,-20,1,-40),Text=text or"",TextSize=12,Font=Enum.Font.Code,TextColor3=Controls.colors.text,
-BackgroundColor3=Controls.colors.panel,BorderSizePixel=0,ClearTextOnFocus=false,MultiLine=multiline or false,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,
-TextYAlignment=multiline and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center},row)Controls.round(box,6)if callback then self.scope:connect(box.FocusLost,function()callback(
-box.Text)end)end return box end return Controls end __modules["ui/EvidencePage"]=function()local EvidencePage={}function EvidencePage.mount(app,ui)local pathText=""local function
-show(title,value)local text=app.http:JSONEncode(value)ui:showText(title,#text<=65536 and text or string.sub(text,1,65536).."\n[Hiển thị giới hạn 64 KiB; clipboard/file giữ JSON đầy đủ]"
-)if app.capabilities.clipboard then local ok,err=pcall(app.env.setclipboard,text)ui:notify(ok and"Đã sao chép đầy đủ JSON dữ liệu"or"Không copy được: "..tostring(err))end end
-local function capture(label)local options={}if pathText~=""then local ok,path=pcall(function()return app.http:JSONDecode(pathText)end)if not ok or type(path)~="table"then ui:
-notify("Đường dẫn phải là mảng JSON hợp lệ");return end options.path=path end local ok,reason=app:beginCapture(label,options)ui:notify(ok and"Đã xếp hàng chụp "..label.."; có thể hủy bằng Dừng tất cả"
-or reason)end ui:addPage("capture","Dữ liệu",function(c)c:label("Dữ liệu • Chụp trước/sau một thao tác thủ công, chỉ đọc đối tượng. Không gọi remote, require module game hoặc chạy script từ GitHub."
-)c:label("Dữ liệu • Để trống path sẽ dùng các đường dẫn có nguồn công khai và kiểm tra tồn tại. Đây là tham chiếu chưa kiểm thử trong game, không tự mở Auto Farm/V3.")c:inputBox("Dữ liệu • path JSON tùy chọn, ví dụ [\"LocalPlayer\",\"Data\"]"
-,pathText,function(text)pathText=text end)c:button("Dữ liệu • chụp TRƯỚC thao tác",function()capture("before")end)c:button("Dữ liệu • chụp SAU thao tác",function()capture("after")
-end)c:button("Dữ liệu • so sánh trước / sau",function()local ok,result=pcall(function()return app.evidence:compare("before","after")end)if ok then show("Chênh lệch quan sát",
-result)else ui:notify(tostring(result))end end)c:button("Dữ liệu • xuất các snapshot",function()show("Snapshot chỉ đọc",app.evidence:export())end)c:button("Dữ liệu • lưu JSON snapshot vào filesystem executor"
-,function()if not app.capabilities.fileSave then ui:notify("Không hỗ trợ writefile; dùng xuất JSON");return end local ok,err=pcall(function()app.env.writefile("BloxFruitsToolkit-evidence-v1.json"
-,app.http:JSONEncode(app.evidence:export()))end)ui:notify(ok and"Đã lưu BloxFruitsToolkit-evidence-v1.json"or tostring(err))end)c:label("Dữ liệu • Tối đa 500 đối tượng/lần, giữ 6 snapshot. Tên trùng bị bỏ qua và báo rõ. TextBox, Source, cookie và tham số remote không được thu thập. Nội dung TextLabel chỉ đọc khi bạn chọn path."
+,npcSchema=native and native.npcSchema,questUIObservation=native and native.questUI and native.questUI.report,world=world and{ready=world.ready,enemyRoot=world.enemyRoot~=nil,
+remote=world.remote~=nil,enemies=#world.enemies,reason=world.reason},inputFallback=native and native.attackInput and{available=native.attackInput.available,reason=native.
+attackInput.reason,managerAvailable=native.attackInput.managerAvailable,managerReason=native.attackInput.managerReason,liveVerified=false},jobs=jobs,history=app.scheduler.history,
+raceProtocolReport=app.live and app.live.raceReport,universeId=game.GameId,capabilities=app.capabilities,tools=tools,adapter=app.adapter.reason,gatewayUncertain=app.gateway.
+uncertain,budgetsReserved=table.clone(app.budget.reserved),testedOnThisExecutor=false,bootstrap=app.env.BF_TOOLKIT_BOOT_LOG,guiHost={label=app.ui.host.label,attempts=app.ui.host.
+attempts,visibilityVerified=false},note="Chẩn đoán chỉ đọc; không xác nhận tính tương thích hay cơ chế Blox Fruits."}end function Diagnostics.inspect(segments)assert(type(segments
+)=="table"and#segments>0 and#segments<=12,"Đường dẫn cần 1–12 thành phần")local object=game:GetService(segments[1])for i=2,#segments do object=object:FindFirstChild(segments[i])
+assert(object,"Không tìm thấy thành phần đường dẫn: "..tostring(segments[i]))end local children={}for i,child in ipairs(object:GetChildren())do if i>200 then break end local row={
+name=child.Name,class=child.ClassName}if child:IsA("ValueBase")then local ok,value=pcall(function()return child.Value end)if ok and(type(value)=="string"or type(value)=="number"or
+type(value)=="boolean")then row.value=value end elseif child:IsA("BasePart")then row.position={child.Position.X,child.Position.Y,child.Position.Z}end table.insert(children,row)end
+return{path=segments,class=object.ClassName,children=children,truncated=#object:GetChildren()>200}end return Diagnostics end __modules["platform/Effects"]=function()local Scope=
+__require("core/Scope")local Effects={}Effects.__index=Effects function Effects.new(roots,runtime)return setmetatable({roots=roots,runtime=runtime,originals={},scope=nil,
+generation=0},Effects)end function Effects:apply(instance)if instance:IsA("ParticleEmitter")or instance:IsA("Trail")or instance:IsA("Beam")or instance:IsA("PostEffect")then if
+self.originals[instance]==nil then self.originals[instance]=instance.Enabled end instance.Enabled=false end end function Effects:set(enabled)self.generation+=1 if self.scope then
+self.scope:close();self.scope=nil end if not enabled then for instance,original in pairs(self.originals)do pcall(function()if instance.Parent then instance.Enabled=original end
+end)end table.clear(self.originals)return end local generation=self.generation local scope=Scope.new()self.scope=scope for _,root in ipairs(self.roots)do scope:connect(root.
+DescendantAdded,function(instance)if generation==self.generation then pcall(function()self:apply(instance)end)end end)scope:connect(root.DescendantRemoving,function(instance)local
+original=self.originals[instance]if original~=nil then pcall(function()instance.Enabled=original end)end self.originals[instance]=nil end)local thread=self.runtime.defer(function(
+)for i,instance in ipairs(root:GetDescendants())do if generation~=self.generation then return end pcall(function()self:apply(instance)end)if i%150==0 then self.runtime.wait()end
+end end)scope:add(function()pcall(self.runtime.cancel,thread)end)end end function Effects:destroy()self:set(false)end return Effects end __modules["platform/Environment"]=function(
+)local Environment={}local function fetch(getter)if type(getter)~="function"then return nil end local ok,value=pcall(getter)return ok and type(value)=="table"and value or nil end
+local function read(container,key)if not container then return nil end local ok,value=pcall(function()return container[key]end)if ok then return value end return nil end function
+Environment.resolve(getLocal,getShared,fallback)local shared,current=fetch(getShared),fetch(getLocal)local backing=shared or current or fallback or{}local values,written={},{}
+return setmetatable({},{__index=function(_,key)if written[key]then return values[key]end local value=read(shared,key)if value==nil then value=read(current,key)end if value==nil
+then value=read(fallback,key)end return value end,__newindex=function(_,key,value)written[key],values[key]=true,value pcall(function()backing[key]=value end)end,})end return
+Environment end __modules["platform/GuiHost"]=function()local GuiHost={}GuiHost.__index=GuiHost function GuiHost.new(dataModel,env,playerGui)return setmetatable({index=0,label="unmounted"
+,attempts={},candidates={{label="gethui",get=function()assert(type(env.gethui)=="function","Optional gethui is unavailable")return env.gethui()end},{label="CoreGui",get=function()
+return dataModel:GetService("CoreGui")end},{label="PlayerGui",get=function()return playerGui end},}},GuiHost)end function GuiHost:mount(gui,cycle)self.attempts={}local original=
+gui.Parent local start=cycle and self.index or 0 for step=1,#self.candidates do local index=((start+step-1)%#self.candidates)+1 local candidate=self.candidates[index]local ok,
+reason=pcall(function()local parent=candidate.get()assert(parent and parent:IsA("Instance"),"UI parent is not an Instance")if cycle and parent==original then return false end gui.
+Parent=parent assert(gui.Parent==parent,"UI parent assignment rejected")return true end)if ok and reason then self.index,self.label=index,candidate.label table.insert(self.
+attempts,candidate.label..": parent assigned (visibility unverified)")return true,self.label end table.insert(self.attempts,candidate.label..": "..(ok and"same parent"or tostring(
+reason)))if gui.Parent~=original then pcall(function()gui.Parent=original end)end end return false,table.concat(self.attempts," | ")end return GuiHost end __modules["platform/Storage"
+]=function()local Storage={}Storage.__index=Storage local FILE="BloxFruitsToolkit-config-v1.json"function Storage.new(env,http,config)return setmetatable({env=env,http=http,config
+=config},Storage)end function Storage:encode()return self.http:JSONEncode(self.config:export())end function Storage:decode(text)if type(text)~="string"or#text>32768 then return
+false,"JSON quá lớn (tối đa 32 KiB)"end local ok,parsed=pcall(function()return self.http:JSONDecode(text)end)if not ok then return false,"JSON không hợp lệ"end return self.config:
+import(parsed)end function Storage:save()if type(self.env.writefile)~="function"then return false,"Không hỗ trợ writefile; dùng Xuất JSON"end local ok,err=pcall(function()self.env
+.writefile(FILE,self:encode())end)return ok,ok and"Đã lưu cấu hình (không lưu quyền chi tiêu/tác vụ bật)"or tostring(err)end function Storage:load()if type(self.env.readfile)~="function"
+then return false,"Không hỗ trợ readfile; dùng Nhập JSON"end local ok,data=pcall(self.env.readfile,FILE)if not ok then return false,"Không đọc được cấu hình: "..tostring(data)end
+return self:decode(data)end return Storage end __modules["quests/QuestSelector"]=function()local QuestSelector={}function QuestSelector.choose(catalog,sea,level,position)local
+best,bestDistance=nil,math.huge for _,quest in ipairs(catalog or{})do if type(quest.id)=="string"and type(quest.minLevel)=="number"and type(quest.maxLevel)=="number"and quest.sea
+==sea and level>=quest.minLevel and level<=quest.maxLevel and type(quest.evidence)=="string"and#quest.evidence>=8 then local distance=math.huge local originType,destinationType=
+typeof(position),typeof(quest.position)if originType=="Vector3"and destinationType=="Vector3"then distance=(quest.position-position).Magnitude end if not best or quest.minLevel>
+best.minLevel or(quest.minLevel==best.minLevel and(distance<bestDistance or(distance==bestDistance and quest.id<best.id)))then best,bestDistance=quest,distance end end end return
+best end return QuestSelector end __modules["ui/Controls"]=function()local Theme=__require("ui/Theme")local Scope=__require("core/Scope")local Controls={}Controls.__index=Controls
+Controls.colors=Theme.colors function Controls.make(class,props,parent)local object=Instance.new(class)local ok,reason=pcall(function()for key,value in pairs(props or{})do object[
+key]=value end object.Parent=parent end)if not ok then object:Destroy();error("UI "..class..": "..tostring(reason),2)end return object end function Controls.round(object,radius)
+Controls.make("UICorner",{CornerRadius=UDim.new(0,radius or 8)},object)end function Controls.new(parent,scope,input,search,refresh)return setmetatable({parent=parent,scope=scope,
+input=input,search=string.lower(search or""),refresh=refresh,order=0,matches=0},Controls)end function Controls:row(title,height)if self.search~=""and not string.find(string.lower(
+title),self.search,1,true)then return nil end self.order+=1 self.matches+=1 local row=Controls.make("Frame",{Name="Control",BackgroundColor3=Controls.colors.card,BorderSizePixel=0
+,Size=UDim2.new(1,-4,0,height or 52),LayoutOrder=self.order},self.parent)Controls.round(row,5)Controls.make("UIStroke",{Color=Controls.colors.border,Thickness=1,Transparency=0.55}
+,row)return row end function Controls:label(text,tone)local row=self:row(text,0)if not row then return end row.BackgroundTransparency=1 local stroke=row:FindFirstChildOfClass("UIStroke"
+);if stroke then stroke.Transparency=1 end row.AutomaticSize=Enum.AutomaticSize.Y Controls.make("UIPadding",{PaddingTop=UDim.new(0,10),PaddingBottom=UDim.new(0,10),PaddingLeft=
+UDim.new(0,12),PaddingRight=UDim.new(0,12)},row)return Controls.make("TextLabel",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,Text=text,
+TextWrapped=true,TextSize=12,Font=Enum.Font.Gotham,TextColor3=tone or Controls.colors.muted,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},row)end
+function Controls:button(text,action,danger)local row=self:row(text,48)if not row then return end Controls.make("Frame",{Position=UDim2.fromOffset(0,12),Size=UDim2.new(0,2,1,-24),
+BackgroundColor3=danger and Controls.colors.red or Controls.colors.cyan,BorderSizePixel=0},row)local button=Controls.make("TextButton",{Size=UDim2.fromScale(1,1),
+BackgroundTransparency=1,Text=text,TextSize=12,Font=Enum.Font.GothamMedium,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextColor3=danger and Controls.colors.red or
+Controls.colors.accent},row)Controls.make("UIPadding",{PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,30)},button)Controls.make("TextLabel",{Position=UDim2.new(1,-26,0,0),Size
+=UDim2.new(0,22,1,0),BackgroundTransparency=1,Text=">",TextSize=16,Font=Enum.Font.Code,TextColor3=Controls.colors.muted},row)self.scope:connect(button.Activated,action)end
+function Controls:toggle(title,getter,setter)local row=self:row(title,62)if not row then return end Controls.make("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(
+12,0),Size=UDim2.new(1,-94,1,0),Text=title,TextWrapped=true,TextSize=13,Font=Enum.Font.GothamMedium,TextColor3=Controls.colors.text,TextXAlignment=Enum.TextXAlignment.Left},row)
+local button=Controls.make("TextButton",{AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,-8,0.5,0),Size=UDim2.fromOffset(68,40),BorderSizePixel=0,TextSize=11,Font=Enum.Font.
+GothamBold},row)Controls.round(button,6)local knob=Controls.make("Frame",{Size=UDim2.fromOffset(5,22),Position=UDim2.fromOffset(7,9),BackgroundColor3=Controls.colors.muted,
+BorderSizePixel=0},button)local function update()local value=getter()button.Text=value and"BẬT"or"TẮT"button.BackgroundColor3=value and Controls.colors.accent or Controls.colors.
+raised button.TextColor3=value and Controls.colors.bg or Controls.colors.muted knob.Position=UDim2.fromOffset(value and 56 or 7,9)knob.BackgroundColor3=value and Controls.colors.
+bg or Controls.colors.muted end update()table.insert(self.refresh,update)self.scope:connect(button.Activated,function()setter(not getter());update()end)end function Controls:
+dropdown(title,getter,options,setter)local row=self:row(title,78)if not row then return end Controls.make("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(12,5),
+Size=UDim2.new(1,-24,0,24),Text=title,TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd,Font=Enum.Font.GothamMedium,TextColor3=Controls.colors.text,TextXAlignment=Enum.
+TextXAlignment.Left},row)local selectButton=Controls.make("TextButton",{Position=UDim2.fromOffset(10,32),Size=UDim2.new(1,-20,0,38),BackgroundColor3=Controls.colors.panel,
+BorderSizePixel=0,TextSize=13,Font=Enum.Font.Gotham,TextColor3=Controls.colors.accent,TextTruncate=Enum.TextTruncate.AtEnd},row)Controls.round(selectButton)local choices=type(
+options)=="function"and options()or options local choiceScope=Scope.new()self.scope:add(function()choiceScope:close()end)local expanded=false local list=Controls.make("ScrollingFrame"
+,{Position=UDim2.fromOffset(10,76),Size=UDim2.new(1,-20,0,0),Visible=false,BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize=UDim2.new(),
+AutomaticCanvasSize=Enum.AutomaticSize.Y},row)Controls.make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},list)local function update()local label=
+getter()for _,option in ipairs(choices)do local value=type(option)=="table"and option.value or option if value==getter()then label=type(option)=="table"and option.label or option
+end end selectButton.Text=(#choices==0 and"Chưa có mục nào trong dữ liệu hiện tại"or(label==""and"Chọn…"or tostring(label))).."  ▾"end local function collapse()expanded=false list
+.Visible=false row.Size=UDim2.new(1,-4,0,78)end local function rebuild()choiceScope:close()choiceScope=Scope.new()list:ClearAllChildren()Controls.make("UIListLayout",{Padding=UDim
+.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},list)choices=type(options)=="function"and options()or options for i,option in ipairs(choices)do local value=type(option)=="table"
+and option.value or option local label=type(option)=="table"and option.label or option local choice=Controls.make("TextButton",{Size=UDim2.new(1,-4,0,44),Text=tostring(label),
+TextSize=13,Font=Enum.Font.Gotham,TextColor3=Controls.colors.text,BackgroundColor3=Controls.colors.panel,BorderSizePixel=0,LayoutOrder=i},list)Controls.round(choice,5)choiceScope:
+connect(choice.Activated,function()setter(value);update();collapse()end)end end self.scope:connect(selectButton.Activated,function()if expanded then collapse();return end rebuild(
+);update()if#choices==0 then return end expanded=true local height=math.min(#choices*48,192)row.Size=UDim2.new(1,-4,0,82+height)list.Size,list.Visible=UDim2.new(1,-20,0,height),
+true end)update()table.insert(self.refresh,update)end function Controls:liveLabel(title,getter,tone)local label=self:label(title,tone)if not label then return end local function
+update()label.Text=getter()end update();table.insert(self.refresh,update)end function Controls:section(title,subtitle)local row=self:row(title.." "..(subtitle or""),subtitle and
+64 or 38)if not row then return end row.BackgroundTransparency=1 local stroke=row:FindFirstChildOfClass("UIStroke");if stroke then stroke.Transparency=1 end Controls.make("Frame",{
+Position=UDim2.fromOffset(0,6),Size=UDim2.fromOffset(3,18),BackgroundColor3=Controls.colors.violet,BorderSizePixel=0},row)Controls.make("TextLabel",{Position=UDim2.fromOffset(12,0
+),Size=UDim2.new(1,-14,0,30),BackgroundTransparency=1,Text=title,TextColor3=Controls.colors.text,TextSize=17,Font=Enum.Font.GothamBold,TextXAlignment=Enum.TextXAlignment.Left},row
+)if subtitle then Controls.make("TextLabel",{Position=UDim2.fromOffset(2,32),Size=UDim2.new(1,-4,0,28),BackgroundTransparency=1,Text=subtitle,TextColor3=Controls.colors.muted,
+TextSize=11,Font=Enum.Font.Gotham,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left},row)end end function Controls:metrics(title,items)local row=self:row(title,82)if not
+row then return end row.BackgroundTransparency=1 local stroke=row:FindFirstChildOfClass("UIStroke");if stroke then stroke.Transparency=1 end for i,item in ipairs(items)do local
+cell=Controls.make("Frame",{Position=UDim2.new((i-1)/#items,0,0,0),Size=UDim2.new(1/#items,-6,1,0),BackgroundColor3=Controls.colors.panel,BorderSizePixel=0},row)Controls.round(
+cell,4)Controls.make("UIStroke",{Color=Controls.colors.border,Thickness=1},cell)Controls.make("Frame",{Size=UDim2.new(0.25,0,0,2),BackgroundColor3=item.color or Controls.colors.
+cyan,BorderSizePixel=0},cell)Controls.make("TextLabel",{Position=UDim2.fromOffset(10,10),Size=UDim2.new(1,-20,0,20),Text=item.label,BackgroundTransparency=1,TextColor3=Controls.
+colors.muted,TextSize=10,Font=Enum.Font.GothamMedium,TextXAlignment=Enum.TextXAlignment.Left},cell)local value=Controls.make("TextLabel",{Position=UDim2.fromOffset(10,34),Size=
+UDim2.new(1,-20,0,32),BackgroundTransparency=1,TextColor3=item.color or Controls.colors.cyan,TextSize=22,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=
+Enum.TextTruncate.AtEnd},cell)local function update()value.Text=tostring(item.value())end update();table.insert(self.refresh,update)end end function Controls:slider(title,getter,
+setter,minimum,maximum,step)local row=self:row(title,82)if not row then return end local label=Controls.make("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(12,4),
+Size=UDim2.new(1,-24,0,28),TextSize=13,Font=Enum.Font.GothamMedium,TextColor3=Controls.colors.text,TextXAlignment=Enum.TextXAlignment.Left},row)local hit=Controls.make("TextButton"
+,{Position=UDim2.fromOffset(18,32),Size=UDim2.new(1,-36,0,44),Text="",BackgroundTransparency=1,AutoButtonColor=false},row)local track=Controls.make("Frame",{Size=UDim2.new(1,0,0,6
+),Position=UDim2.new(0,0,0.5,-3),BackgroundColor3=Controls.colors.panel,BorderSizePixel=0},hit)Controls.round(track,3)local fill=Controls.make("Frame",{Size=UDim2.new(),
+BackgroundColor3=Controls.colors.accent,BorderSizePixel=0},track)Controls.round(fill,3)local thumb=Controls.make("Frame",{Size=UDim2.fromOffset(20,20),AnchorPoint=Vector2.new(0.5,
+0.5),BackgroundColor3=Controls.colors.accent,BorderSizePixel=0},track)Controls.round(thumb,10)local function update()local value=getter()local ratio=math.clamp((value-minimum)/(
+maximum-minimum),0,1)label.Text=title.."  ·  "..string.format(step<1 and"%.1f"or"%.0f",value)fill.Size=UDim2.new(ratio,0,1,0)thumb.Position=UDim2.fromScale(ratio,0.5)end local
+active,mouse=nil,false local pending local function move(position)local ratio=math.clamp((position.X-track.AbsolutePosition.X)/math.max(1,track.AbsoluteSize.X),0,1)pending=math.
+clamp(minimum+math.floor(((maximum-minimum)*ratio)/step+0.5)*step,minimum,maximum)label.Text=title.."  ·  "..string.format(step<1 and"%.1f"or"%.0f",pending)fill.Size=UDim2.new(
+ratio,0,1,0)thumb.Position=UDim2.fromScale(ratio,0.5)end self.scope:connect(hit.InputBegan,function(input)if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==
+Enum.UserInputType.MouseButton1 then active,mouse=input,input.UserInputType==Enum.UserInputType.MouseButton1 move(input.Position)end end)self.scope:connect(self.input.InputChanged
+,function(input)if active and(input==active or(mouse and input.UserInputType==Enum.UserInputType.MouseMovement))then move(input.Position)end end)self.scope:connect(self.input.
+InputEnded,function(input)if active and(input==active or(mouse and input.UserInputType==Enum.UserInputType.MouseButton1))then active=nil if pending~=nil then setter(pending);
+pending=nil end update()end end)update()table.insert(self.refresh,function()if not active then update()end end)end function Controls:inputBox(title,text,callback,multiline)local
+row=self:row(title,multiline and 160 or 84)if not row then return nil end Controls.make("TextLabel",{Position=UDim2.fromOffset(10,4),Size=UDim2.new(1,-20,0,24),Text=title,TextSize
+=13,Font=Enum.Font.Gotham,TextColor3=Controls.colors.text,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1},row)local box=Controls.make("TextBox",{Position=UDim2.
+fromOffset(10,32),Size=UDim2.new(1,-20,1,-40),Text=text or"",TextSize=12,Font=Enum.Font.Code,TextColor3=Controls.colors.text,BackgroundColor3=Controls.colors.panel,BorderSizePixel
+=0,ClearTextOnFocus=false,MultiLine=multiline or false,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=multiline and Enum.TextYAlignment.Top or Enum.
+TextYAlignment.Center},row)Controls.round(box,6)if callback then self.scope:connect(box.FocusLost,function()callback(box.Text)end)end return box end return Controls end __modules["ui/EvidencePage"
+]=function()local EvidencePage={}function EvidencePage.mount(app,ui)local pathText=""local function show(title,value)local text=app.http:JSONEncode(value)ui:showText(title,#text<=
+65536 and text or string.sub(text,1,65536).."\n[Hiển thị giới hạn 64 KiB; clipboard/file giữ JSON đầy đủ]")if app.capabilities.clipboard then local ok,err=pcall(app.env.
+setclipboard,text)ui:notify(ok and"Đã sao chép đầy đủ JSON dữ liệu"or"Không copy được: "..tostring(err))end end local function capture(label)local options={}if pathText~=""then
+local ok,path=pcall(function()return app.http:JSONDecode(pathText)end)if not ok or type(path)~="table"then ui:notify("Đường dẫn phải là mảng JSON hợp lệ");return end options.path=
+path end local ok,reason=app:beginCapture(label,options)ui:notify(ok and"Đã xếp hàng chụp "..label.."; có thể hủy bằng Dừng tất cả"or reason)end ui:addPage("capture","Dữ liệu",
+function(c)c:label("Dữ liệu • Chụp trước/sau một thao tác thủ công, chỉ đọc đối tượng. Không gọi remote, require module game hoặc chạy script từ GitHub.")c:label("Dữ liệu • Để trống path sẽ dùng các đường dẫn có nguồn công khai và kiểm tra tồn tại. Đây là tham chiếu chưa kiểm thử trong game, không tự mở Auto Farm/V3."
+)c:inputBox("Dữ liệu • path JSON tùy chọn, ví dụ [\"LocalPlayer\",\"Data\"]",pathText,function(text)pathText=text end)c:button("Dữ liệu • chụp TRƯỚC thao tác",function()capture("before"
+)end)c:button("Dữ liệu • chụp SAU thao tác",function()capture("after")end)c:button("Dữ liệu • so sánh trước / sau",function()local ok,result=pcall(function()return app.evidence:
+compare("before","after")end)if ok then show("Chênh lệch quan sát",result)else ui:notify(tostring(result))end end)c:button("Dữ liệu • xuất các snapshot",function()show("Snapshot chỉ đọc"
+,app.evidence:export())end)c:button("Dữ liệu • lưu JSON snapshot vào filesystem executor",function()if not app.capabilities.fileSave then ui:notify("Không hỗ trợ writefile; dùng xuất JSON"
+);return end local ok,err=pcall(function()app.env.writefile("BloxFruitsToolkit-evidence-v1.json",app.http:JSONEncode(app.evidence:export()))end)ui:notify(ok and"Đã lưu BloxFruitsToolkit-evidence-v1.json"
+or tostring(err))end)c:label("Dữ liệu • Tối đa 500 đối tượng/lần, giữ 6 snapshot. Tên trùng bị bỏ qua và báo rõ. TextBox, Source, cookie và tham số remote không được thu thập. Nội dung TextLabel chỉ đọc khi bạn chọn path."
 )c:label("Dữ liệu • So sánh khác PlaceId/PlaceVersion hoặc khác phạm vi sẽ bị từ chối. Chênh lệch dữ liệu không tự chứng minh hoàn thành quest hay quy tắc race.")end)end return
 EvidencePage end __modules["ui/Hud"]=function()local Controls=__require("ui/Controls")local Hud={}local make,colors=Controls.make,Controls.colors function Hud.corners(parent,color
 ,length)for _,corner in ipairs({{0,0},{1,0},{0,1},{1,1}})do local x,y=corner[1],corner[2]make("Frame",{AnchorPoint=Vector2.new(x,y),Position=UDim2.fromScale(x,y),Size=UDim2.
@@ -932,7 +962,8 @@ tostring(state.level or"?").." • "..(selected and(selected.label.." / "..selec
 enable("farm")end)setting(c,"farm.quickStart","Tự chuẩn bị khi bật Farm • tắt để dùng cấu hình riêng")dropdown(c,"combat.weapon","Vũ khí dùng để farm",weaponOptions)dropdown(c,"travel.mode"
 ,"Di chuyển đến NPC / mục tiêu")dropdown(c,"farm.sea","Auto Farm • Sea")c:liveLabel("Catalog Auto Farm",function()return tostring(#(app.adapter.catalog.quests or{})).." nhiệm vụ có vị trí NPC trong phiên này."
 end)c:label("Tự chờ dữ liệu tải và tiếp tục quest đang nhận nếu nhận diện được. Auto input thử Tool trước; nếu không giảm HP và có VirtualUser, menu thu nhỏ để thử input. Mở lại menu sẽ chặn input đó."
-)c:button("Chẩn đoán Auto Farm",function()export("Auto Farm / dữ liệu và trạng thái",Diagnostics.report(app))end)c:label("Không tự bỏ nhiệm vụ đang có. Bộ đọc hiện nhận title có tên NPC và tiến độ x/y; giao diện quest khác cấu trúc/ngôn ngữ sẽ cần đối chiếu."
+)c:button("Chẩn đoán Auto Farm",function()export("Auto Farm / dữ liệu và trạng thái",Diagnostics.report(app))end)c:button("Kiểm tra khung nhiệm vụ",function()if app.live and app.
+live.questUI then app.live.questUI:read()export("Khung nhiệm vụ đang đọc",app.live.questUI.report)else ui:notify("Chưa có bộ đọc nhiệm vụ cho phiên này")end end)c:label("Không tự bỏ nhiệm vụ đang có. Bộ đọc hiện nhận title có tên NPC và tiến độ x/y; giao diện quest khác cấu trúc/ngôn ngữ sẽ cần đối chiếu."
 )end)ui:addPage("combat","Combat",function(c)c:section("Combat PvE","Trang bị • tiếp cận • kích hoạt Tool • kiểm tra HP.")feature(c,"combat","Combat PvE • tự đánh mục tiêu")local
 tools={}local backpack=app.player:FindFirstChildOfClass("Backpack")local containers={}if app.player.Character then table.insert(containers,app.player.Character)end if backpack
 then table.insert(containers,backpack)end local seen={}for _,parent in ipairs(containers)do for _,child in ipairs(parent:GetChildren())do if child:IsA("Tool")and not seen[child.
@@ -985,7 +1016,7 @@ http:JSONDecode(inspectPath))end)if ok then export("Đối tượng chỉ đọc
 function()export("Chẩn đoán",Diagnostics.report(app))end)c:button("Settings • đóng và giải phóng toàn bộ menu",function()app:destroy()end,true)end)ui:render()end return Pages end
 __modules["ui/Theme"]=function()local Theme={}Theme.colors={bg=Color3.fromRGB(7,12,18),panel=Color3.fromRGB(11,20,29),card=Color3.fromRGB(15,25,35),raised=Color3.fromRGB(20,42,53)
 ,border=Color3.fromRGB(37,67,80),text=Color3.fromRGB(225,243,248),muted=Color3.fromRGB(142,169,184),accent=Color3.fromRGB(65,232,235),cyan=Color3.fromRGB(65,232,235),violet=Color3
-.fromRGB(166,131,255),green=Color3.fromRGB(74,224,166),amber=Color3.fromRGB(255,197,102),red=Color3.fromRGB(255,104,133),}Theme.version="0.5.2"Theme.brand="ALL CHEAT"Theme.
+.fromRGB(166,131,255),green=Color3.fromRGB(74,224,166),amber=Color3.fromRGB(255,197,102),red=Color3.fromRGB(255,104,133),}Theme.version="0.5.3"Theme.brand="ALL CHEAT"Theme.
 stateNames={idle="Sẵn sàng",starting="Đang bắt đầu",running="Đang chạy",waiting="Đang chờ",completed="Hoàn thành lượt",error="Cần xử lý",cancelled="Đã dừng"}Theme.icons={Overview="AC"
 ,evidence="DB",farm="AF",combat="PVE",boss="BS",materials="MT",race="V3",raid="RD",events="SEA",fruit="FR",stats="ST",travel="GO",Settings="CFG"}return Theme end __modules["ui/Window"
 ]=function()local Scope=__require("core/Scope")local Controls=__require("ui/Controls")local Theme=__require("ui/Theme")local Layout=__require("ui/Layout")local Hud=__require("ui/Hud"
@@ -1080,4 +1111,4 @@ Window end
 -- BF_TOOLKIT_ENTRYPOINT
 local __bf_ok,__bf_app,__bf_reason=pcall(function()return __require("Entry").run(__bf_notice)end)if not __bf_ok then __bf_notice("LOI ENTRY: "..__bf_string(__bf_app))if type(warn)
 =="function"then pcall(warn,"[BF-ENTRY] "..__bf_string(__bf_app))end return nil,__bf_app end return __bf_app,__bf_reason
--- BF_TOOLKIT_END_0_5_2
+-- BF_TOOLKIT_END_0_5_3
