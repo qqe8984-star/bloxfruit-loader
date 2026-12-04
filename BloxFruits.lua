@@ -1,7 +1,7 @@
 -- BF ONEFILE: all existing modules included; no external files or downloads.
 -- Names and string literals preserved; only whitespace/comments compacted.
 local function __bf_string(value)local ok,text=pcall(tostring,value)return ok and text or"Unprintable error; inspect executor output"end local function __bf_notice(message,callback
-)local ok,reason=pcall(function()local payload={Title="BF Toolkit 0.5.3",Text=__bf_string(message),Duration=20}if callback then payload.Button1,payload.Button2,payload.Callback="MO MENU"
+)local ok,reason=pcall(function()local payload={Title="BF Toolkit 0.5.4",Text=__bf_string(message),Duration=20}if callback then payload.Button1,payload.Button2,payload.Callback="MO MENU"
 ,"DOI UI",callback end game:GetService("StarterGui"):SetCore("SendNotification",payload)end)if not ok and type(warn)=="function"then pcall(warn,"[BF-NOTICE] "..__bf_string(reason)
 )end return ok end __bf_notice("1/3 START: File chinh da vao Lua.")local __modules,__cache={},{}local function __require(id)if __cache[id]==nil then assert(__modules[id],"Missing module: "
 ..id)__cache[id]=__modules[id]()end return __cache[id]end __modules["Entry"]=function()local Environment=__require("platform/Environment")local ClientReady=__require("platform/ClientReady"
@@ -385,37 +385,38 @@ pending={key=key,step=state.step}ctx.memory.unlockPending=pending end if pending
 equipped,why=app.combat:equip(state.equip)if not equipped then return Common.wait(why)end end if state.position then local reached,why,progressed=app.movement:go(ctx,state.
 position,8)if not reached then return Common.wait(why or"Đang tới vị trí nhiệm vụ mở Sea",1,progressed==true)end end if state.action then ctx.memory.unlockPending={key=key,step=
 state.step}Common.once(ctx,key,"seaUnlock.action",{action=state.action})return Common.wait("Đã gửi "..state.step.."; đọc lại tiến độ server",2,true)end return Common.wait(state.
-reason or"Chờ trạng thái nhiệm vụ đổi",3)end function Unlock.definition(app)return{requires={"player.snapshot","seaUnlock.inspect","seaUnlock.action"},waitTimeout=300,run=function(
-ctx)local state,reason=Common.snapshot(ctx)if not state then return Common.wait(reason)end return Unlock.run(app,ctx,state)end}end return Unlock end __modules["features/Stats"]=
-function()local Common=__require("features/Common")local Stats={}Stats.keys={"melee","defense","sword","gun","fruit"}function Stats.allocate(points,weights,room)assert(type(points
-)=="number"and points>=0 and points%1==0 and points<math.huge,"Invalid point count")local result,left={},points for _,key in ipairs(Stats.keys)do local weight,capacity=weights[key
-],room[key]assert(type(weight)=="number"and weight>=0 and weight<math.huge,"Invalid weight")assert(type(capacity)=="number"and capacity>=0 and capacity%1==0 and capacity<math.huge
-,"Invalid headroom")result[key]=0 end while left>0 do local sum=0 for _,key in ipairs(Stats.keys)do if result[key]<room[key]then sum+=weights[key]end end if sum<=0 then break end
-local remainder,allocated,batch={},0,left for index,key in ipairs(Stats.keys)do if weights[key]>0 and result[key]<room[key]then local share=batch*weights[key]/sum local count=math
-.min(math.floor(share),room[key]-result[key])result[key]+=count allocated+=count table.insert(remainder,{key=key,value=share-math.floor(share),index=index})end end left-=allocated
-table.sort(remainder,function(a,b)if a.value==b.value then return a.index<b.index end return a.value>b.value end)for _,item in ipairs(remainder)do if left<=0 then break end if
-result[item.key]<room[item.key]then result[item.key]+=1;left-=1 end end if allocated==0 and#remainder==0 then break end end return result end function Stats.definition(app)return{
-requires={"stats.inspect","stats.allocate"},run=function(ctx)assert(app.adapter.methods["stats.allocate"].mode=="spend","Stats phải qua cổng budget Points")local status=ctx:call("stats.inspect"
-,{})assert(type(status.points)=="number"and type(status.room)=="table"and type(status.values)=="table","Thiếu dữ liệu stats")ctx:status("Stats","Phân bổ điểm",tostring(status.
-points).." điểm chưa dùng")if ctx.memory.pending then local pending=ctx.memory.pending local verified=true for key,count in pairs(pending.allocation)do if type(status.values[key])
-~="number"or status.values[key]<pending.values[key]+count then verified=false end end if not verified then return Common.wait("Chờ xác nhận từng stat; không gửi lại lệnh",3)end
-ctx.memory.pending=nil return Common.cycle("Đã xác nhận phân bổ từ giá trị stat thực",2)end if status.points<=0 then return Common.wait("Chờ có điểm mới",10)end local weights={}
-for _,key in ipairs(Stats.keys)do weights[key]=app.config:get("stats."..key)end local allocation=Stats.allocate(math.min(status.points,app.config:get("stats.batch")),weights,
-status.room)local total=0 for _,count in pairs(allocation)do total+=count end if total==0 then return Common.wait("Tỷ lệ đều bằng 0 hoặc các chỉ số đã đạt giới hạn",10)end ctx.
-memory.pending={allocation=allocation,values=table.clone(status.values)}Common.action(ctx,"stats.allocate",{allocation=allocation,points=total,revision=status.revision})return
-Common.wait("Đã gửi phân bổ; chờ đọc xác nhận",2)end}end return Stats end __modules["features/Travel"]=function()local Common=__require("features/Common")local Travel={}function
-Travel.definition(app)return{requires={"player.snapshot","travel.inspect","travel.arrived"},available=function()return Common.selected(app,"travel.target","travel")end,run=
-function(ctx)local player,reason=Common.snapshot(ctx)if not player then return Common.wait(reason)end local payload={id=app.config:get("travel.target"),sea=player.sea}local route=
-ctx:call("travel.inspect",payload)ctx:status("Di chuyển",payload.id,"",route.reason)if route.eligible~=true then return Common.wait(route.reason or"Chưa đủ điều kiện di chuyển")
-end local arrived=ctx:call("travel.arrived",payload)if arrived.arrived==true then return Common.done("Đã xác nhận đến "..payload.id)end if route.mode=="walk"then local ok,message,
-progressed=app.movement:go(ctx,route.position,app.config:get("travel.timeout"))if not ok then return Common.wait(message,3,progressed==true)end elseif route.mode=="transition"then
-local ok,missing=app.adapter:check({"travel.transition"})if not ok then return Common.wait(missing)end Common.once(ctx,"transition:"..payload.id,"travel.transition",payload)return
-Common.wait("Đã yêu cầu chuyển khu vực; kiểm tra lại khi tới nơi. Không tự inject lại.",10)else return Common.wait("Route cần phương thức di chuyển chưa được triển khai: "..
-tostring(route.mode),10)end local after=ctx:call("travel.arrived",payload)if after.arrived==true then return Common.done("Đã đọc xác nhận đến nơi")end return Common.wait("Đã đi hết route nhưng chưa xác nhận tới địa điểm"
-,3)end}end return Travel end __modules["game/BloxAdapter"]=function()local Profile=__require("evidence/BloxProfile")local World=__require("game/ObservedWorld")local Catalog=
-__require("game/QuestCatalog")local QuestActions=__require("game/QuestActions")local CombatActions=__require("game/CombatActions")local InventoryActions=__require("game/InventoryActions"
-)local HuntActions=__require("game/HuntActions")local MaterialCatalog=__require("game/MaterialCatalog")local SessionActions=__require("game/SessionActions")local SeaUnlockActions=
-__require("game/SeaUnlockActions")local Bridge={}Bridge.__index=Bridge Bridge.evidence="Source-backed beta; live schema guards, not live-tested. Protocol: Defy-cloud gist 600fee735daf528c43c7e55f937be4838c0a9614; paths: Plock 323551c182c71cc4374ffac015ec150068552972"
+reason or"Chờ trạng thái nhiệm vụ đổi",3)end function Unlock.definition(app)return{requires={"player.snapshot","seaUnlock.inspect","seaUnlock.action"},waitTimeout=300,stop=
+function()if app.live and app.live.releaseQuestObserver then app.live:releaseQuestObserver()end end,run=function(ctx)local state,reason=Common.snapshot(ctx)if not state then
+return Common.wait(reason)end return Unlock.run(app,ctx,state)end}end return Unlock end __modules["features/Stats"]=function()local Common=__require("features/Common")local Stats={
+}Stats.keys={"melee","defense","sword","gun","fruit"}function Stats.allocate(points,weights,room)assert(type(points)=="number"and points>=0 and points%1==0 and points<math.huge,"Invalid point count"
+)local result,left={},points for _,key in ipairs(Stats.keys)do local weight,capacity=weights[key],room[key]assert(type(weight)=="number"and weight>=0 and weight<math.huge,"Invalid weight"
+)assert(type(capacity)=="number"and capacity>=0 and capacity%1==0 and capacity<math.huge,"Invalid headroom")result[key]=0 end while left>0 do local sum=0 for _,key in ipairs(Stats
+.keys)do if result[key]<room[key]then sum+=weights[key]end end if sum<=0 then break end local remainder,allocated,batch={},0,left for index,key in ipairs(Stats.keys)do if weights[
+key]>0 and result[key]<room[key]then local share=batch*weights[key]/sum local count=math.min(math.floor(share),room[key]-result[key])result[key]+=count allocated+=count table.
+insert(remainder,{key=key,value=share-math.floor(share),index=index})end end left-=allocated table.sort(remainder,function(a,b)if a.value==b.value then return a.index<b.index end
+return a.value>b.value end)for _,item in ipairs(remainder)do if left<=0 then break end if result[item.key]<room[item.key]then result[item.key]+=1;left-=1 end end if allocated==0
+and#remainder==0 then break end end return result end function Stats.definition(app)return{requires={"stats.inspect","stats.allocate"},run=function(ctx)assert(app.adapter.methods["stats.allocate"
+].mode=="spend","Stats phải qua cổng budget Points")local status=ctx:call("stats.inspect",{})assert(type(status.points)=="number"and type(status.room)=="table"and type(status.
+values)=="table","Thiếu dữ liệu stats")ctx:status("Stats","Phân bổ điểm",tostring(status.points).." điểm chưa dùng")if ctx.memory.pending then local pending=ctx.memory.pending
+local verified=true for key,count in pairs(pending.allocation)do if type(status.values[key])~="number"or status.values[key]<pending.values[key]+count then verified=false end end
+if not verified then return Common.wait("Chờ xác nhận từng stat; không gửi lại lệnh",3)end ctx.memory.pending=nil return Common.cycle("Đã xác nhận phân bổ từ giá trị stat thực",2)
+end if status.points<=0 then return Common.wait("Chờ có điểm mới",10)end local weights={}for _,key in ipairs(Stats.keys)do weights[key]=app.config:get("stats."..key)end local
+allocation=Stats.allocate(math.min(status.points,app.config:get("stats.batch")),weights,status.room)local total=0 for _,count in pairs(allocation)do total+=count end if total==0
+then return Common.wait("Tỷ lệ đều bằng 0 hoặc các chỉ số đã đạt giới hạn",10)end ctx.memory.pending={allocation=allocation,values=table.clone(status.values)}Common.action(ctx,"stats.allocate"
+,{allocation=allocation,points=total,revision=status.revision})return Common.wait("Đã gửi phân bổ; chờ đọc xác nhận",2)end}end return Stats end __modules["features/Travel"]=
+function()local Common=__require("features/Common")local Travel={}function Travel.definition(app)return{requires={"player.snapshot","travel.inspect","travel.arrived"},available=
+function()return Common.selected(app,"travel.target","travel")end,run=function(ctx)local player,reason=Common.snapshot(ctx)if not player then return Common.wait(reason)end local
+payload={id=app.config:get("travel.target"),sea=player.sea}local route=ctx:call("travel.inspect",payload)ctx:status("Di chuyển",payload.id,"",route.reason)if route.eligible~=true
+then return Common.wait(route.reason or"Chưa đủ điều kiện di chuyển")end local arrived=ctx:call("travel.arrived",payload)if arrived.arrived==true then return Common.done("Đã xác nhận đến "
+..payload.id)end if route.mode=="walk"then local ok,message,progressed=app.movement:go(ctx,route.position,app.config:get("travel.timeout"))if not ok then return Common.wait(
+message,3,progressed==true)end elseif route.mode=="transition"then local ok,missing=app.adapter:check({"travel.transition"})if not ok then return Common.wait(missing)end Common.
+once(ctx,"transition:"..payload.id,"travel.transition",payload)return Common.wait("Đã yêu cầu chuyển khu vực; kiểm tra lại khi tới nơi. Không tự inject lại.",10)else return Common
+.wait("Route cần phương thức di chuyển chưa được triển khai: "..tostring(route.mode),10)end local after=ctx:call("travel.arrived",payload)if after.arrived==true then return Common
+.done("Đã đọc xác nhận đến nơi")end return Common.wait("Đã đi hết route nhưng chưa xác nhận tới địa điểm",3)end}end return Travel end __modules["game/BloxAdapter"]=function()local
+Profile=__require("evidence/BloxProfile")local World=__require("game/ObservedWorld")local Catalog=__require("game/QuestCatalog")local QuestActions=__require("game/QuestActions")
+local CombatActions=__require("game/CombatActions")local InventoryActions=__require("game/InventoryActions")local HuntActions=__require("game/HuntActions")local MaterialCatalog=
+__require("game/MaterialCatalog")local SessionActions=__require("game/SessionActions")local SeaUnlockActions=__require("game/SeaUnlockActions")local Bridge={}Bridge.__index=Bridge
+Bridge.evidence="Source-backed beta; live schema guards, not live-tested. Protocol: Defy-cloud gist 600fee735daf528c43c7e55f937be4838c0a9614; paths: Plock 323551c182c71cc4374ffac015ec150068552972"
 local allowed={StartQuest=true,AddPoint=true,getInventory=true,StoreFruit=true,TravelMain=true,TravelDressrosa=true,TravelZou=true,Wenlocktoad=true,Alchemist=true,
 DressrosaQuestProgress=true,BartiloQuestProgress=true,GetUnlockables=true,ZQuestProgress=true}local travelCommands={TravelMain=1,TravelDressrosa=2,TravelZou=3}local moduleRequire=
 require function Bridge:add(name,mode,run,interval,timeout,quote)local localControl={["quest.approach"]=true,["target.search"]=true,["combat.approach"]=true,["combat.attack"]=true
@@ -495,18 +496,30 @@ and"có API, chưa chứng minh gây sát thương"or"không khả dụng")}end 
 watchQuestHit(ctx,model,human)end local sent,inputError=pcall(bridge.attackInput.pulse,bridge.attackInput,ctx,tool,mode)ctx:check()bridge.combatReport={mode=mode,target=model.Name
 ,attempts=previous.attempts,inputError=not sent and tostring(inputError)or nil}if not sent then if configured=="Auto"and modes[previous.modeIndex+1]then previous.modeIndex+=1;
 previous.attempts=0 if app.ui then app.ui:setHidden(true)end return{accepted=false,retryable=true,reason=mode.." bị từ chối; thử input kế tiếp: "..tostring(inputError)}end return{
-accepted=false,reason=tostring(inputError)}end return{accepted=true,reason="Đã kích hoạt Tool; chỉ HP thực mới xác nhận tác dụng"}end,0.5)end return CombatActions end __modules["game/HuntActions"
-]=function()local Catalog=__require("game/QuestCatalog")local Materials=__require("game/MaterialCatalog")local Inventory=__require("game/InventoryActions")local Hunt={}function
-Hunt.install(bridge)local app,world=bridge.app,bridge.world function bridge:bossQuest(name)local level,best=world:snapshot().level,nil for _,quest in ipairs(self.catalog.
-bossQuests)do if quest.target==name and type(level)=="number"and level>=quest.minLevel and(not best or quest.minLevel>best.minLevel)then best=quest end end return best end
-function bridge:targetNames(payload)if payload.kind=="quest"then local quest=Catalog.findAny(self.catalog,payload.id)return quest and{quest.target}or nil elseif payload.kind=="boss"
-then for _,item in ipairs(self.catalog.boss)do if item.id==payload.id then return{item.id}end end elseif payload.kind=="materials"then return Materials.names(payload.id,world.sea)
-elseif payload.kind=="combat"then local name=app.config:get("combat.enemy")return name~=""and{name}or{}end return nil end bridge:add("hunt.inspect","read",function(payload,ctx)if
-payload.kind=="materials"then local names=Materials.names(payload.id,world.sea)if not names then return{eligible=false,reason="Nguyên liệu không có nguồn NPC đã đối chiếu trong Sea này"
-}end local inventory=bridge.inventorySnapshot if not inventory or app.runtime.now()-(bridge.inventoryAt or-math.huge)>=4 then inventory=bridge:inventory(ctx)end return{eligible=
-true,questRequired=false,count=Inventory.quantity(inventory,payload.id),progress=table.concat(names,", ")}end if payload.kind=="boss"and app.config:get("boss.quest")then local
-quest=bridge:bossQuest(payload.id)if not quest then return{eligible=false,reason="Chưa có quest boss phù hợp cấp từ Quests + GuideModule. Tắt nhận quest để chỉ săn boss."}end
-local status=bridge.definition.methods["quest.inspect"].run({id=quest.id},ctx)if status.activeQuestId and status.activeQuestId~=quest.id then return{eligible=false,reason="Đang có quest khác; không tự bỏ để nhận quest boss"
+accepted=false,reason=tostring(inputError)}end return{accepted=true,reason="Đã kích hoạt Tool; chỉ HP thực mới xác nhận tác dụng"}end,0.5)end return CombatActions end __modules["game/GuiScan"
+]=function()local Scope=__require("core/Scope")local Scan={}Scan.__index=Scan Scan.batch=384 function Scan.new(root,match,excluded,now)local self=setmetatable({root=root,match=
+match,excluded=excluded,now=now or os.clock,scope=Scope.new(),stack={{items={root},cursor=1}},seen={},matches={},pending={},queued={},scanned=0,lastWork=0,done=false,destroyed=
+false},Scan)self.scope:connect(root.DescendantAdded,function(object)if self.destroyed or excluded(object)then return end if match(object)then self.matches[object]=true end if not
+self.queued[object]then self.queued[object]=true table.insert(self.pending,object)self.done=false end end)self.scope:connect(root.DescendantRemoving,function(object)self.matches[
+object]=nil end)return self end function Scan:step()if self.done or self.destroyed then self.lastWork=0;return end if#self.stack==0 and#self.pending>0 then self.stack={{items=self
+.pending,cursor=1}}self.pending,self.queued,self.seen={},{},{}end local started,work=self.now(),0 while#self.stack>0 and work<Scan.batch and(work==0 or self.now()-started<0.004)do
+work+=1 local cursor=self.stack[#self.stack]if cursor.cursor>#cursor.items then table.remove(self.stack)else local object=cursor.items[cursor.cursor]cursor.cursor+=1 if not self.
+seen[object]and(object==self.root or object:IsDescendantOf(self.root))and not self.excluded(object)then self.seen[object]=true self.scanned+=1 if object~=self.root and self.match(
+object)then self.matches[object]=true end local children=object:GetChildren()if#children>0 then table.insert(self.stack,{items=children,cursor=1})end end end end self.lastWork,
+self.done=work,#self.stack==0 and#self.pending==0 if self.done then table.clear(self.seen)end end function Scan:results()local result={}for object in pairs(self.matches)do if
+object:IsDescendantOf(self.root)and not self.excluded(object)and self.match(object)then table.insert(result,object)else self.matches[object]=nil end end return result end function
+Scan:destroy()if self.destroyed then return end self.destroyed=true self.scope:close()table.clear(self.stack);table.clear(self.seen);table.clear(self.matches)table.clear(self.
+pending);table.clear(self.queued)end return Scan end __modules["game/HuntActions"]=function()local Catalog=__require("game/QuestCatalog")local Materials=__require("game/MaterialCatalog"
+)local Inventory=__require("game/InventoryActions")local Hunt={}function Hunt.install(bridge)local app,world=bridge.app,bridge.world function bridge:bossQuest(name)local level,
+best=world:snapshot().level,nil for _,quest in ipairs(self.catalog.bossQuests)do if quest.target==name and type(level)=="number"and level>=quest.minLevel and(not best or quest.
+minLevel>best.minLevel)then best=quest end end return best end function bridge:targetNames(payload)if payload.kind=="quest"then local quest=Catalog.findAny(self.catalog,payload.id
+)return quest and{quest.target}or nil elseif payload.kind=="boss"then for _,item in ipairs(self.catalog.boss)do if item.id==payload.id then return{item.id}end end elseif payload.
+kind=="materials"then return Materials.names(payload.id,world.sea)elseif payload.kind=="combat"then local name=app.config:get("combat.enemy")return name~=""and{name}or{}end return
+nil end bridge:add("hunt.inspect","read",function(payload,ctx)if payload.kind=="materials"then local names=Materials.names(payload.id,world.sea)if not names then return{eligible=
+false,reason="Nguyên liệu không có nguồn NPC đã đối chiếu trong Sea này"}end local inventory=bridge.inventorySnapshot if not inventory or app.runtime.now()-(bridge.inventoryAt or-
+math.huge)>=4 then inventory=bridge:inventory(ctx)end return{eligible=true,questRequired=false,count=Inventory.quantity(inventory,payload.id),progress=table.concat(names,", ")}end
+if payload.kind=="boss"and app.config:get("boss.quest")then local quest=bridge:bossQuest(payload.id)if not quest then return{eligible=false,reason="Chưa có quest boss phù hợp cấp từ Quests + GuideModule. Tắt nhận quest để chỉ săn boss."
+}end local status=bridge.definition.methods["quest.inspect"].run({id=quest.id},ctx)if status.activeQuestId and status.activeQuestId~=quest.id then return{eligible=false,reason="Đang có quest khác; không tự bỏ để nhận quest boss"
 }end return{eligible=status.eligible,reason=status.reason,questRequired=true,questActive=status.active and not status.completed,questId=quest.id,progress=tostring(status.progress
 or 0).."/"..quest.count}end return{eligible=payload.kind=="combat"or payload.kind=="boss",questRequired=false,progress="Theo dõi NPC thật; chỉ xác nhận hạ khi đọc được HP = 0"}end
 ,2)bridge:add("hunt.acceptQuest","write",function(payload,ctx)assert(payload.kind=="boss"and app.config:get("boss.quest"),"Chưa bật nhận quest boss")local quest=assert(bridge:
@@ -591,7 +604,7 @@ end function World:target(id)local model=self.objects[id]if not model or model.P
 GetPlayerFromCharacter(model)then return nil end local human=model:FindFirstChildOfClass("Humanoid")local root=human and human.RootPart if human and World.number(human.Health)then
 return model,human,root and root:IsA("BasePart")and root or nil end return nil end return World end __modules["game/QuestActions"]=function()local World=__require("game/ObservedWorld"
 )local Catalog=__require("game/QuestCatalog")local Scope=__require("core/Scope")local QuestUI=__require("game/QuestUI")local QuestActions={}function QuestActions.install(bridge)
-local app,world=bridge.app,bridge.world bridge.questRuns={}bridge.questUI=QuestUI.new(bridge)local generation=0 local function panel()return bridge.questUI:read()end local
+local app,world=bridge.app,bridge.world bridge.questRuns={}bridge.questUI=QuestUI.new(bridge)local generation=0 local function panel(ctx)return bridge.questUI:read(ctx)end local
 function observe()local view=panel()if not view.known then return end for id,run in pairs(bridge.questRuns)do local quest=Catalog.findAny(bridge.catalog,id)if quest then local
 progress=Catalog.progress(view.text,quest)if view.visible and progress then run.seen=true run.uiFrame=view.frame run.progress=math.max(run.progress or 0,progress)if progress==
 quest.count then run.fullProgress=true end end if run.seen and run.uiFrame==view.frame and not view.visible then run.disappeared=true end end end end function bridge:
@@ -599,19 +612,20 @@ bindQuestObserver(view)if self.questObserver then self.questObserver:close()end 
 .sources if view.known then for _,source in ipairs(view.sources)do self.questObserver:connect(source.object:GetPropertyChangedSignal(source.property),observe)end end end local
 function bindIfChanged(view)local old=bridge.questSources or{}local changed=not bridge.questObserver or#old~=#view.sources if not changed then for index,source in ipairs(view.
 sources)do if old[index].object~=source.object or old[index].property~=source.property then changed=true;break end end end if changed then bridge:bindQuestObserver(view)end end
-function bridge:releaseQuestObserver()local jobs=app.scheduler and app.scheduler.jobs if jobs and((jobs.farm and jobs.farm.enabled)or(jobs.boss and jobs.boss.enabled))then return
-end if self.questObserver then self.questObserver:close()end if self.questHitScope then self.questHitScope:close();self.questHitScope=nil end self.questObserver,self.questFrame,
-self.questSources=nil,nil,nil end app.scope:add(function()if bridge.questObserver then bridge.questObserver:close()end if bridge.questHitScope then bridge.questHitScope:close()end
-end)bridge:add("quest.active","read",function()local view=panel()if not view.known then return{visible=true,unknown=true,reason=view.reason}end if not view.visible then return{
-visible=false}end local found for _,quest in ipairs(Catalog.all(bridge.catalog))do if Catalog.progress(view.text,quest)~=nil then if found then return{visible=true,reason="Title khớp nhiều quest; chưa chọn được nhiệm vụ duy nhất"
-}end found=quest.id end end return{visible=true,id=found,reason=not found and"Nhiệm vụ hiện tại không khớp catalog/title được hỗ trợ"or nil}end,0.5)function bridge:watchQuestHit(
-ctx,model,human)observe()local view=panel()if not view.known or not view.visible then return end for id,run in pairs(self.questRuns)do local quest=Catalog.findAny(self.catalog,id)
-if quest and World.enemyName(model.Name)==quest.target and Catalog.progress(view.text,quest)==quest.count-1 then if self.questHitScope then self.questHitScope:close()end local
-hitScope=Scope.new()self.questHitScope=hitScope local started,baseline=app.runtime.now(),World.value(world.data,"Beli")local function healthChanged()if ctx.cancelled or self.
-questRuns[id]~=run or human.Health>0 or app.runtime.now()-started>4 then return end local current=panel()if not current.known or current.frame~=view.frame or(current.visible and
-Catalog.progress(current.text,quest)==nil)then return end run.finalDefeat,run.finalBeli,run.finalAt=true,baseline,app.runtime.now()hitScope:close()end hitScope:connect(human:
-GetPropertyChangedSignal("Health"),healthChanged)end end end bridge:add("quest.inspect","read",function(payload)local quest=Catalog.findAny(bridge.catalog,payload.id)assert(quest,"Nhiệm vụ không thuộc catalog của phiên chơi"
-)local view=panel()bindIfChanged(view)if not view.known then return{eligible=false,active=false,reason=view.reason,questId=quest.id}end observe()local progress,total=Catalog.
+function bridge:releaseQuestObserver()local jobs=app.scheduler and app.scheduler.jobs if jobs and((jobs.farm and jobs.farm.enabled)or(jobs.boss and jobs.boss.enabled)or(jobs.
+seaUnlock and jobs.seaUnlock.enabled))then return end if self.questObserver then self.questObserver:close()end if self.questHitScope then self.questHitScope:close();self.
+questHitScope=nil end self.questObserver,self.questFrame,self.questSources=nil,nil,nil self.questUI:reset()end app.scope:add(function()if bridge.questObserver then bridge.
+questObserver:close()end if bridge.questHitScope then bridge.questHitScope:close()end end)bridge:add("quest.active","read",function(_,ctx)local view=panel(ctx)if not view.known
+then return{visible=true,unknown=true,reason=view.reason}end if not view.visible then return{visible=false}end local found for _,quest in ipairs(Catalog.all(bridge.catalog))do if
+Catalog.progress(view.text,quest)~=nil then if found then return{visible=true,reason="Title khớp nhiều quest; chưa chọn được nhiệm vụ duy nhất"}end found=quest.id end end return{
+visible=true,id=found,reason=not found and"Nhiệm vụ hiện tại không khớp catalog/title được hỗ trợ"or nil}end,0.5)function bridge:watchQuestHit(ctx,model,human)observe()local view=
+panel()if not view.known or not view.visible then return end for id,run in pairs(self.questRuns)do local quest=Catalog.findAny(self.catalog,id)if quest and World.enemyName(model.
+Name)==quest.target and Catalog.progress(view.text,quest)==quest.count-1 then if self.questHitScope then self.questHitScope:close()end local hitScope=Scope.new()self.questHitScope
+=hitScope local started,baseline=app.runtime.now(),World.value(world.data,"Beli")local function healthChanged()if ctx.cancelled or self.questRuns[id]~=run or human.Health>0 or app
+.runtime.now()-started>4 then return end local current=panel()if not current.known or current.frame~=view.frame or(current.visible and Catalog.progress(current.text,quest)==nil)
+then return end run.finalDefeat,run.finalBeli,run.finalAt=true,baseline,app.runtime.now()hitScope:close()end hitScope:connect(human:GetPropertyChangedSignal("Health"),
+healthChanged)end end end bridge:add("quest.inspect","read",function(payload,ctx)local quest=Catalog.findAny(bridge.catalog,payload.id)assert(quest,"Nhiệm vụ không thuộc catalog của phiên chơi"
+)local view=panel(ctx)bindIfChanged(view)if not view.known then return{eligible=false,active=false,reason=view.reason,questId=quest.id}end observe()local progress,total=Catalog.
 progress(view.text,quest)local run=bridge.questRuns[quest.id]local active=view.visible and progress~=nil if active and(not run or run.rewardConfirmed)then generation+=1 run={seen=
 true,progress=progress,generation=generation,baselineBeli=World.value(world.data,"Beli")}bridge.questRuns[quest.id]=run end if active then observe()end local beli=World.value(
 world.data,"Beli")local witnessed=run and run.finalDefeat and app.runtime.now()-run.finalAt<=6 local baseline=witnessed and run.finalBeli or(run and run.baselineBeli)local reward=
@@ -624,12 +638,12 @@ or(not levelReady and"Chưa đủ cấp cho nhiệm vụ này"or nil)}end,0.4)br
 payload.id),"Quest không thuộc phiên này")local _,root=world:character()if not root then return{inRange=false,reason="Chờ hồi sinh"}end if(root.Position-quest.position).Magnitude
 <=8 then return{inRange=true}end local ok,why,progressed=app.movement:go(ctx,quest.position,8)return{inRange=ok,reason=why,progressed=progressed==true}end,1,12)bridge:add("quest.accept"
 ,"write",function(payload,ctx)local quest=assert(Catalog.findAny(bridge.catalog,payload.id),"Quest không thuộc phiên này")local level=world:snapshot().level if not World.number(
-level)or level<quest.minLevel then return{accepted=false,reason="Chưa đủ cấp nhận nhiệm vụ"}end local view=panel()if not view.known then return{accepted=false,reason=view.reason}
-end if view.visible then return{accepted=Catalog.progress(view.text,quest)~=nil,reason="Đang có quest khác; không tự bỏ"}end local old=bridge.questRuns[quest.id]if old and old.
-seen and not old.rewardConfirmed then return{accepted=false,reason="Nhiệm vụ trước chưa được xác nhận kết thúc; hãy đối soát"}end local _,root=world:character()if not root then
-return{accepted=false,reason="Chờ hồi sinh"}end ctx:check()local _,currentRoot=world:character()if not currentRoot or(currentRoot.Position-quest.position).Magnitude>10 then return{
-accepted=false,reason="Chưa tới NPC nhận nhiệm vụ"}end generation+=1 bridge.questRuns[quest.id]={generation=generation,baselineBeli=World.value(world.data,"Beli"),seen=false,
-progress=0}bridge:invoke(ctx,"StartQuest",quest.group,quest.index)return{accepted=true,reason="Đã gửi StartQuest; reader sẽ xác nhận"}end,3,15)end return QuestActions end
+level)or level<quest.minLevel then return{accepted=false,reason="Chưa đủ cấp nhận nhiệm vụ"}end local view=panel(ctx)if not view.known then return{accepted=false,reason=view.
+reason}end if view.visible then return{accepted=Catalog.progress(view.text,quest)~=nil,reason="Đang có quest khác; không tự bỏ"}end local old=bridge.questRuns[quest.id]if old and
+old.seen and not old.rewardConfirmed then return{accepted=false,reason="Nhiệm vụ trước chưa được xác nhận kết thúc; hãy đối soát"}end local _,root=world:character()if not root
+then return{accepted=false,reason="Chờ hồi sinh"}end ctx:check()local _,currentRoot=world:character()if not currentRoot or(currentRoot.Position-quest.position).Magnitude>10 then
+return{accepted=false,reason="Chưa tới NPC nhận nhiệm vụ"}end generation+=1 bridge.questRuns[quest.id]={generation=generation,baselineBeli=World.value(world.data,"Beli"),seen=
+false,progress=0}bridge:invoke(ctx,"StartQuest",quest.group,quest.index)return{accepted=true,reason="Đã gửi StartQuest; reader sẽ xác nhận"}end,3,15)end return QuestActions end
 __modules["game/QuestCatalog"]=function()local Catalog={}local excluded={BartiloQuest=true,CitizenQuest=true}function Catalog.build(quests,npcList,sea,bossOnly)assert(type(quests)
 =="table"and type(npcList)=="table","Quests/GuideModule không đúng cấu trúc")local routes,result,ambiguous={},{},{}local function route(group,position)if type(group)~="string"or
 type(quests[group])~="table"then return end if routes[group]and(routes[group]-position).Magnitude>1 then ambiguous[group]=true end routes[group]=position end for key,npc in pairs(
@@ -650,50 +664,56 @@ return quest end end return nil end function Catalog.progress(text,quest)if type
 name:match("[^aeiou]y$")then table.insert(variants,name:sub(1,-2).."ies")end for _,variant in ipairs(variants)do local escaped=variant:gsub("([^%w])","%%%1")if clean:find("%f[%w]"
 ..escaped.."%f[%W]")then matched=true;break end end if matched then break end end if not matched then return nil end local current,total=clean:match("(%d+)%s*/%s*(%d+)")current,
 total=tonumber(current),tonumber(total)if not current or total~=quest.count or current>total then return nil end return current,total end return Catalog end __modules["game/QuestUI"
-]=function()local World=__require("game/ObservedWorld")local Catalog=__require("game/QuestCatalog")local Reader={}Reader.__index=Reader local function path(object,root)local parts
-={}for _=1,40 do if not object then break end table.insert(parts,1,object.Name)if object==root then break end object=object.Parent end return table.concat(parts,"/")end local
-function visibleTo(object,root)for _=1,40 do if object==root then return true end if not object then return false end if object:IsA("GuiObject")and object.Visible==false then
-return false end if object:IsA("ScreenGui")and object.Enabled==false then return false end object=object.Parent end return false end local function texts(object)return object:IsA("TextLabel"
-)or object:IsA("TextButton")end local function scan(root,ownGui)local queue,found,index={root},{},1 while index<=#queue and index<=4096 do local object=queue[index];index+=1 if
-object~=ownGui and object.Name~="ALL_CHEAT_BF"then if object~=root then table.insert(found,object)end for _,child in ipairs(object:GetChildren())do if#queue>=4096 then return
-found,true end table.insert(queue,child)end end end return found,false end function Reader.new(bridge)return setmetatable({bridge=bridge,report={}},Reader)end function Reader:
-title(frame)local exact=World.path(frame,{"Container","QuestTitle","Title"})if exact and texts(exact)then return exact,"legacy-title"end local nodes,truncated=scan(frame)if
-truncated then return nil,"Vượt giới hạn đọc nội dung Quest"end local named,matched={},{}for _,node in ipairs(nodes)do if texts(node)and visibleTo(node,frame)then if node.Name=="Title"
-then local ancestor=node.Parent while ancestor and ancestor~=frame do if ancestor.Name=="QuestTitle"then table.insert(named,node);break end ancestor=ancestor.Parent end end for _,
-quest in ipairs(Catalog.all(self.bridge.catalog))do if Catalog.progress(node.Text,quest)~=nil then table.insert(matched,node);break end end end end if#named==1 then return named[1
-],"observed-title-role"end if#named>1 then return nil,"Nhiều Title trong QuestTitle; chưa chọn được duy nhất"end if#matched==1 then return matched[1],"observed-quest-text"end
-return nil,#matched>1 and"Nhiều dòng cùng khớp quest; cần đối chiếu GUI"or"Khung Quest đã có nhưng chữ nhiệm vụ chưa tải/không nhận diện được"end function Reader:read()local app=
-self.bridge.app local root=app.player:FindFirstChildOfClass("PlayerGui")local report={known=false,state="unknown",roots={},candidates={}}self.report=report local function unknown(
-reason)report.reason=reason return{known=false,reason=reason,sources={}}end if not root then return unknown("Chờ PlayerGui hiện tại tải sau khi vào game/hồi sinh")end report.root=
-path(root,root)for i,node in ipairs(root:GetChildren())do if i>16 then break end table.insert(report.roots,{name=node.Name,class=node.ClassName})end local frame=World.path(root,{"Main"
-,"Quest"})if frame and not frame:IsA("GuiObject")then frame=nil end local source="legacy-frame"if not frame then local nodes,truncated=scan(root,app.ui and app.ui.gui)report.
-scanned,report.truncated=#nodes,truncated local shown,usable={},{}for _,node in ipairs(nodes)do if node.Name=="Quest"and node:IsA("GuiObject")then if#report.candidates<12 then
-table.insert(report.candidates,path(node,root))end if visibleTo(node.Parent,root)then table.insert(usable,node)if node.Visible then table.insert(shown,node)end end end end if
-truncated then return unknown("GUI vượt giới hạn 4096 đối tượng; mở Kiểm tra khung nhiệm vụ để xem báo cáo")end if#shown==1 then frame=shown[1]elseif#shown==0 and#usable==1 then
-frame=usable[1]elseif#usable>1 then return unknown("Có nhiều khung Quest; không tự chọn hoặc gửi nhận quest")end if not frame then return unknown("Chưa tìm thấy khung Quest đang dùng trong PlayerGui. Nhận một quest trong game rồi bấm Kiểm tra khung nhiệm vụ; script không coi khung vắng mặt là chưa có quest."
+]=function()local World=__require("game/ObservedWorld")local Catalog=__require("game/QuestCatalog")local GuiScan=__require("game/GuiScan")local Reader={}Reader.__index=Reader
+local function path(object,root)local parts={}for _=1,40 do if not object then break end table.insert(parts,1,object.Name)if object==root then break end object=object.Parent end
+return table.concat(parts,"/")end local function visibleTo(object,root)for _=1,40 do if object==root then return true end if not object then return false end if object:IsA("GuiObject"
+)and object.Visible==false then return false end if object:IsA("ScreenGui")and object.Enabled==false then return false end object=object.Parent end return false end local function
+texts(object)return object:IsA("TextLabel")or object:IsA("TextButton")end function Reader.new(bridge)local self=setmetatable({bridge=bridge,report={},scans={}},Reader)bridge.app.
+scope:add(function()self:reset()end)return self end function Reader:reset()for _,index in pairs(self.scans)do index:destroy()end self.scans,self.root,self.frame={},nil,nil end
+function Reader:scan(kind,root,match,ctx)local app=self.bridge.app local index=self.scans[kind]if not index or index.root~=root then if index then index:destroy()end index=GuiScan
+.new(root,match,function(object)local own=app.ui and app.ui.gui while object do if object==own or object.Name=="ALL_CHEAT_BF"then return true end if object==root then break end
+object=object.Parent end return false end,app.runtime.now)self.scans[kind]=index end repeat if ctx then ctx:check()end index:step()if index.done or not ctx then break end ctx:
+sleep(0.01,"Đang đọc GUI theo đợt: "..index.scanned.." đối tượng")until index.destroyed return index:results(),index.done and not index.destroyed,index.scanned end function Reader
+:title(frame,ctx,report)if self.frame~=frame then if self.scans.title then self.scans.title:destroy();self.scans.title=nil end self.frame=frame end local exact=World.path(frame,{"Container"
+,"QuestTitle","Title"})if exact and texts(exact)then return exact,"legacy-title"end local nodes,done,scanned=self:scan("title",frame,texts,ctx)report.titleScanned,report.
+titleScanDone=scanned,done if not done then return nil,"Đang đọc nội dung Quest theo đợt: "..scanned.." đối tượng",true end local named,matched={},{}for _,node in ipairs(nodes)do
+if texts(node)and visibleTo(node,frame)then if node.Name=="Title"then local ancestor=node.Parent while ancestor and ancestor~=frame do if ancestor.Name=="QuestTitle"then table.
+insert(named,node);break end ancestor=ancestor.Parent end end if node.Text:match("%d+%s*/%s*%d+")then for _,quest in ipairs(Catalog.all(self.bridge.catalog))do if Catalog.progress(
+node.Text,quest)~=nil then table.insert(matched,node);break end end end end end if#named==1 then return named[1],"observed-title-role"end if#named>1 then return nil,"Nhiều Title trong QuestTitle; chưa chọn được duy nhất"
+end if#matched==1 then return matched[1],"observed-quest-text"end return nil,#matched>1 and"Nhiều dòng cùng khớp quest; cần đối chiếu GUI"or"Khung Quest đã có nhưng chữ nhiệm vụ chưa tải/không nhận diện được"
+end function Reader:read(ctx)local app=self.bridge.app local root=app.player:FindFirstChildOfClass("PlayerGui")if self.root~=root then self:reset();self.root=root end local report
+={known=false,state="unknown",roots={},candidates={}}self.report=report local function unknown(reason,pending)self.report=report report.reason=reason report.pending=pending==true
+return{known=false,pending=pending==true,reason=reason,sources={}}end if not root then return unknown("Chờ PlayerGui hiện tại tải sau khi vào game/hồi sinh")end report.root=path(
+root,root)for i,node in ipairs(root:GetChildren())do if i>16 then break end table.insert(report.roots,{name=node.Name,class=node.ClassName})end local frame=World.path(root,{"Main"
+,"Quest"})if frame and not frame:IsA("GuiObject")then frame=nil end local source="legacy-frame"if not frame then local nodes,done,scanned=self:scan("frames",root,function(node)
+return node.Name=="Quest"and node:IsA("GuiObject")end,ctx)report.scanned,report.scanDone=scanned,done local shown,usable={},{}for _,node in ipairs(nodes)do if node.Name=="Quest"
+and node:IsA("GuiObject")then if#report.candidates<12 then table.insert(report.candidates,path(node,root))end if visibleTo(node.Parent,root)then table.insert(usable,node)if node.
+Visible then table.insert(shown,node)end end end end if not done then return unknown("Đang quét GUI theo đợt: "..scanned.." đối tượng; sẽ tiếp tục từ vị trí đang đọc",true)end if#
+shown==1 then frame=shown[1]elseif#shown==0 and#usable==1 then frame=usable[1]elseif#usable>1 then return unknown("Có nhiều khung Quest; không tự chọn hoặc gửi nhận quest")end if
+not frame then return unknown("Chưa tìm thấy khung Quest đang dùng trong PlayerGui. Nhận một quest trong game rồi bấm Kiểm tra khung nhiệm vụ; script không coi khung vắng mặt là chưa có quest."
 )end source="observed-Quest-frame"end report.frame=path(frame,root)if not visibleTo(frame.Parent,root)then return unknown("HUD chứa Quest đang ẩn/tắt; mở lại HUD để đọc nhiệm vụ, không coi là hoàn thành"
-)end local title,titleSource=self:title(frame)if frame.Visible and not title then return unknown(titleSource)end if frame.Visible and not visibleTo(title,frame)then return unknown("Phần chữ nhiệm vụ đang ẩn; chờ giao diện tải xong"
-)end local sources,seen={},{}local function watchChain(object)while object and object~=root do if not seen[object]then seen[object]=true table.insert(sources,{object=object,
-property="Parent"})if object:IsA("GuiObject")then table.insert(sources,{object=object,property="Visible"})end if object:IsA("ScreenGui")then table.insert(sources,{object=object,
-property="Enabled"})end end object=object.Parent end end watchChain(frame);watchChain(title)if title then table.insert(sources,{object=title,property="Text"})end report.known,
-report.visible,report.state=true,frame.Visible,frame.Visible and"active-panel"or"inactive-panel"report.title,report.text=title and path(title,root),title and string.sub(title.Text
-,1,180)report.method=source.."/"..(title and titleSource or"lazy-title")report.reason=frame.Visible and"Đã đọc khung/chữ từ giao diện hiện tại"or"Đã thấy khung Quest ẩn; không bắt buộc Title tạo sẵn"
-return{known=true,frame=frame,title=title,text=title and title.Text or"",visible=frame.Visible,sources=sources,reason=report.reason}end return Reader end __modules["game/SeaUnlockActions"
-]=function()local World=__require("game/ObservedWorld")local Catalog=__require("game/QuestCatalog")local Routes=__require("game/SeaUnlockRoutes")local Unlock={}function Unlock.
-install(bridge)local world=bridge.world local function enemy(name,fallback)for _,row in ipairs(world.enemies)do if row.name==name and row.health>0 then return row.id,nil end end
-for _,spawn in ipairs(world.spawns)do if spawn.name==name then return nil,spawn.position end end return nil,fallback end local function combat(step,name,fallback)local target,
-position=enemy(name,fallback)return{eligible=true,step=step,targetId=target,position=position,label="Săn "..name,reason=target and"Đã thấy NPC; tiến độ do server xác nhận"or"Chờ "
-..name.." xuất hiện; không coi mất mục tiêu là đã hạ"}end local function read(ctx)world:refresh(true)local snapshot=world:snapshot()if world.sea==3 then return{eligible=true,
-completed=true,step="arrived",label="Đang ở Sea 3"}end local required=world.sea==1 and 700 or 1500 if not World.number(snapshot.level)or snapshot.level<required then return{
-eligible=false,step="level",label="Cần LV "..required,reason="Tiếp tục farm level trước khi mở Sea kế tiếp"}end if world.sea==1 then local result=bridge:invoke(ctx,"DressrosaQuestProgress"
-)assert(type(result)=="table"and type(result.UsedKey)=="boolean"and type(result.KilledIceBoss)=="boolean","DressrosaQuestProgress thiếu UsedKey/KilledIceBoss đúng kiểu; không đoán bước mở Sea"
+)end local title,titleSource,pending=self:title(frame,ctx,report)if frame.Visible and not title then return unknown(titleSource,pending)end if frame.Visible and not visibleTo(
+title,frame)then return unknown("Phần chữ nhiệm vụ đang ẩn; chờ giao diện tải xong")end local sources,seen={},{}local function watchChain(object)while object and object~=root do
+if not seen[object]then seen[object]=true table.insert(sources,{object=object,property="Parent"})if object:IsA("GuiObject")then table.insert(sources,{object=object,property="Visible"
+})end if object:IsA("ScreenGui")then table.insert(sources,{object=object,property="Enabled"})end end object=object.Parent end end watchChain(frame);watchChain(title)if title then
+table.insert(sources,{object=title,property="Text"})end report.known,report.visible,report.state=true,frame.Visible,frame.Visible and"active-panel"or"inactive-panel"report.title,
+report.text=title and path(title,root),title and string.sub(title.Text,1,180)report.method=source.."/"..(title and titleSource or"lazy-title")report.reason=frame.Visible and"Đã đọc khung/chữ từ giao diện hiện tại"
+or"Đã thấy khung Quest ẩn; không bắt buộc Title tạo sẵn"self.report=report return{known=true,frame=frame,title=title,text=title and title.Text or"",visible=frame.Visible,sources=
+sources,reason=report.reason}end return Reader end __modules["game/SeaUnlockActions"]=function()local World=__require("game/ObservedWorld")local Catalog=__require("game/QuestCatalog"
+)local Routes=__require("game/SeaUnlockRoutes")local Unlock={}function Unlock.install(bridge)local world=bridge.world local function enemy(name,fallback)for _,row in ipairs(world.
+enemies)do if row.name==name and row.health>0 then return row.id,nil end end for _,spawn in ipairs(world.spawns)do if spawn.name==name then return nil,spawn.position end end
+return nil,fallback end local function combat(step,name,fallback)local target,position=enemy(name,fallback)return{eligible=true,step=step,targetId=target,position=position,label="Săn "
+..name,reason=target and"Đã thấy NPC; tiến độ do server xác nhận"or"Chờ "..name.." xuất hiện; không coi mất mục tiêu là đã hạ"}end local function read(ctx)world:refresh(true)local
+snapshot=world:snapshot()if world.sea==3 then return{eligible=true,completed=true,step="arrived",label="Đang ở Sea 3"}end local required=world.sea==1 and 700 or 1500 if not World.
+number(snapshot.level)or snapshot.level<required then return{eligible=false,step="level",label="Cần LV "..required,reason="Tiếp tục farm level trước khi mở Sea kế tiếp"}end if
+world.sea==1 then local result=bridge:invoke(ctx,"DressrosaQuestProgress")assert(type(result)=="table"and type(result.UsedKey)=="boolean"and type(result.KilledIceBoss)=="boolean","DressrosaQuestProgress thiếu UsedKey/KilledIceBoss đúng kiểu; không đoán bước mở Sea"
 )if result.KilledIceBoss then return{eligible=true,step="travel2",action="travel2",label="Server xác nhận Ice Admiral; chuyển Sea 2"}end local door=World.path(world.workspace,{"Map"
 ,"Ice","Door"})if not result.UsedKey then local key for _,tool in ipairs(world:tools())do if tool.Name=="Key"then key=tool;break end end if not key then return{eligible=true,step="detective"
 ,action="detective",position=Routes.position("detective"),label="Gặp Detective nhận Key"}end if not door or not door:IsA("BasePart")then return{eligible=false,step="door",label="Đã có Key"
 ,reason="Chưa tải Map.Ice.Door đúng kiểu; không đoán vị trí cửa"}end return{eligible=true,step="door",equip="Key",position=door.Position,label="Trang bị Key, tới cửa",reason="Chờ server xác nhận UsedKey; không sửa cửa"
 }end return combat("ice","Ice Admiral",door and door:IsA("BasePart")and door.Position or nil)end local bartilo=bridge:invoke(ctx,"BartiloQuestProgress","Bartilo")assert(type(
-bartilo)=="number"and bartilo%1==0 and bartilo>=0 and bartilo<=3,"Mã Bartilo chưa được nhận diện; không tiếp tục chuỗi mở Sea")if bartilo==0 then local view=bridge.questUI:read()
-if not view.known then return{eligible=false,step="bartilo",reason=view.reason}end if view.visible then local count=Catalog.progress(view.text,{target="Swan Pirate",label="Swan Pirates"
+bartilo)=="number"and bartilo%1==0 and bartilo>=0 and bartilo<=3,"Mã Bartilo chưa được nhận diện; không tiếp tục chuỗi mở Sea")if bartilo==0 then local view=bridge.questUI:read(
+ctx)if not view.known then return{eligible=false,step="bartilo",reason=view.reason}end if view.visible then local count=Catalog.progress(view.text,{target="Swan Pirate",label="Swan Pirates"
 ,count=50})if count==nil then return{eligible=false,step="bartilo",reason="Đang có quest khác; hoàn tất hoặc bỏ thủ công trước khi nhận Bartilo"}end local result=combat("pirates","Swan Pirate"
 ,Routes.position("pirates"))result.progress=count.."/50";return result end return{eligible=true,step="bartilo",action="bartilo",position=Routes.position("bartilo"),label="Nhận quest Bartilo"
 }elseif bartilo==1 then return combat("jeremy","Jeremy",Routes.position("jeremy"))elseif bartilo==2 then return{eligible=true,manual=true,step="puzzle",label="Puzzle Bartilo",
@@ -763,7 +783,7 @@ then humanoid:MoveTo(waypoint.Position);refresh=self.now()end ctx:sleep(0.1)end 
 gui}function handle:destroy()for _,connection in ipairs(connections)do connection:Disconnect()end table.clear(connections)gui:Destroy()end local function make(class,props)local
 instance=Instance.new(class)instance.Parent=gui for key,value in pairs(props)do instance[key]=value end return instance end local ok,reason=pcall(function()gui.Name,gui.
 ResetOnSpawn,gui.DisplayOrder="BF_Toolkit_BootError",false,10000 local panel=make("Frame",{Size=UDim2.fromScale(0.94,0.72),Position=UDim2.fromScale(0.03,0.14),BackgroundColor3=
-Color3.fromRGB(20,25,35),BorderSizePixel=0})local title=make("TextLabel",{Size=UDim2.new(1,-16,0,36),Position=UDim2.fromOffset(8,4),BackgroundTransparency=1,Text="BF 0.5.3 | LOI KHOI DONG"
+Color3.fromRGB(20,25,35),BorderSizePixel=0})local title=make("TextLabel",{Size=UDim2.new(1,-16,0,36),Position=UDim2.fromOffset(8,4),BackgroundTransparency=1,Text="BF 0.5.4 | LOI KHOI DONG"
 ,TextSize=16,TextColor3=Color3.fromRGB(255,150,140),TextWrapped=true})title.Parent=panel local box=make("TextBox",{Position=UDim2.fromOffset(8,44),Size=UDim2.new(1,-16,1,-96),
 BackgroundColor3=Color3.fromRGB(30,36,48),TextColor3=Color3.fromRGB(245,245,245),Text=string.sub(message,1,12000),TextSize=13,TextWrapped=true,MultiLine=true,ClearTextOnFocus=
 false,TextEditable=false,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top})box.Parent=panel local copy=make("TextButton",{Position=UDim2.new(0,8,1,-
@@ -787,7 +807,7 @@ function()return player:FindFirstChildOfClass("PlayerGui")end)return{player=play
 stage,target=job.target,progress=job.progress,reason=job.reason}end local native=app.live local world=native and native.world local tools={}local containers={}if app.player.
 Character then table.insert(containers,app.player.Character)end local backpack=app.player:FindFirstChildOfClass("Backpack")if backpack then table.insert(containers,backpack)end
 for _,parent in ipairs(containers)do for _,child in ipairs(parent:GetChildren())do if child:IsA("Tool")then table.insert(tools,{name=child.Name,class=child.ClassName})end end end
-return{schema=1,toolkit="0.5.3-source-backed-beta",placeId=game.PlaceId,placeVersion=game.PlaceVersion,connection=app.live and app.live.connection or app.connectionError,
+return{schema=1,toolkit="0.5.4-source-backed-beta",placeId=game.PlaceId,placeVersion=game.PlaceVersion,connection=app.live and app.live.connection or app.connectionError,
 runtimeQuestCount=#(app.adapter.catalog.quests or{}),bossQuestCount=#(app.adapter.catalog.bossQuests or{}),materialCount=#(app.adapter.catalog.materials or{}),raidObservation=
 native and native.raidReport,eventObservation=native and native.eventReport,seaUnlockObservation=native and native.seaUnlockReport,combatObservation=native and native.combatReport
 ,npcSchema=native and native.npcSchema,questUIObservation=native and native.questUI and native.questUI.report,world=world and{ready=world.ready,enemyRoot=world.enemyRoot~=nil,
@@ -1016,7 +1036,7 @@ http:JSONDecode(inspectPath))end)if ok then export("Đối tượng chỉ đọc
 function()export("Chẩn đoán",Diagnostics.report(app))end)c:button("Settings • đóng và giải phóng toàn bộ menu",function()app:destroy()end,true)end)ui:render()end return Pages end
 __modules["ui/Theme"]=function()local Theme={}Theme.colors={bg=Color3.fromRGB(7,12,18),panel=Color3.fromRGB(11,20,29),card=Color3.fromRGB(15,25,35),raised=Color3.fromRGB(20,42,53)
 ,border=Color3.fromRGB(37,67,80),text=Color3.fromRGB(225,243,248),muted=Color3.fromRGB(142,169,184),accent=Color3.fromRGB(65,232,235),cyan=Color3.fromRGB(65,232,235),violet=Color3
-.fromRGB(166,131,255),green=Color3.fromRGB(74,224,166),amber=Color3.fromRGB(255,197,102),red=Color3.fromRGB(255,104,133),}Theme.version="0.5.3"Theme.brand="ALL CHEAT"Theme.
+.fromRGB(166,131,255),green=Color3.fromRGB(74,224,166),amber=Color3.fromRGB(255,197,102),red=Color3.fromRGB(255,104,133),}Theme.version="0.5.4"Theme.brand="ALL CHEAT"Theme.
 stateNames={idle="Sẵn sàng",starting="Đang bắt đầu",running="Đang chạy",waiting="Đang chờ",completed="Hoàn thành lượt",error="Cần xử lý",cancelled="Đã dừng"}Theme.icons={Overview="AC"
 ,evidence="DB",farm="AF",combat="PVE",boss="BS",materials="MT",race="V3",raid="RD",events="SEA",fruit="FR",stats="ST",travel="GO",Settings="CFG"}return Theme end __modules["ui/Window"
 ]=function()local Scope=__require("core/Scope")local Controls=__require("ui/Controls")local Theme=__require("ui/Theme")local Layout=__require("ui/Layout")local Hud=__require("ui/Hud"
@@ -1111,4 +1131,4 @@ Window end
 -- BF_TOOLKIT_ENTRYPOINT
 local __bf_ok,__bf_app,__bf_reason=pcall(function()return __require("Entry").run(__bf_notice)end)if not __bf_ok then __bf_notice("LOI ENTRY: "..__bf_string(__bf_app))if type(warn)
 =="function"then pcall(warn,"[BF-ENTRY] "..__bf_string(__bf_app))end return nil,__bf_app end return __bf_app,__bf_reason
--- BF_TOOLKIT_END_0_5_3
+-- BF_TOOLKIT_END_0_5_4
