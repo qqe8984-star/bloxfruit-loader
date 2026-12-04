@@ -1,7 +1,7 @@
 -- BF ONEFILE: all existing modules included; no external files or downloads.
 -- Names and string literals preserved; only whitespace/comments compacted.
 local function __bf_string(value)local ok,text=pcall(tostring,value)return ok and text or"Unprintable error; inspect executor output"end local function __bf_notice(message,callback
-)local ok,reason=pcall(function()local payload={Title="BF Toolkit 0.5.1",Text=__bf_string(message),Duration=20}if callback then payload.Button1,payload.Button2,payload.Callback="MO MENU"
+)local ok,reason=pcall(function()local payload={Title="BF Toolkit 0.5.2",Text=__bf_string(message),Duration=20}if callback then payload.Button1,payload.Button2,payload.Callback="MO MENU"
 ,"DOI UI",callback end game:GetService("StarterGui"):SetCore("SendNotification",payload)end)if not ok and type(warn)=="function"then pcall(warn,"[BF-NOTICE] "..__bf_string(reason)
 )end return ok end __bf_notice("1/3 START: File chinh da vao Lua.")local __modules,__cache={},{}local function __require(id)if __cache[id]==nil then assert(__modules[id],"Missing module: "
 ..id)__cache[id]=__modules[id]()end return __cache[id]end __modules["Entry"]=function()local Environment=__require("platform/Environment")local ClientReady=__require("platform/ClientReady"
@@ -37,31 +37,32 @@ player,playerGui=playerGui,http=game:GetService("HttpService"),input=game:GetSer
 destroy()end)end self.scope:close()if self.ui then pcall(function()self.ui:destroy()end)end if self.env.BF_TOOLKIT_INSTANCE==self then self.env.BF_TOOLKIT_INSTANCE=nil end end
 local success,result=pcall(function()progress("features")app.capabilities=Capabilities.detect(env,app.input)local connected,bridge=pcall(BloxAdapter.new,app)if connected then app.
 live=bridge else app.connectionError=tostring(bridge)end app.adapter=Adapter.new(env.BF_TOOLKIT_ADAPTER or(app.live and app.live.definition),game.PlaceId)app.budget=Budget.new(app
-.config)app.gateway=Gateway.new(runtime,app.adapter,app.budget)app.scheduler=Scheduler.new(runtime,app.gateway)app.evidence=EvidenceStore.new()app.recorder=Recorder.new(game,
-player,runtime.now)app.scheduler:register("capture",{requires={},timeout=15,run=function(ctx)local request=assert(ctx.memory.captureRequest,"Thiếu yêu cầu chụp")ctx:status("Đọc dữ liệu"
-,request.label,"","Không gọi remote")local frame=app.recorder:capture(ctx,request.options)ctx:check()local captureId=app.evidence:put(request.label,frame)app.notify("Đã lưu snapshot "
-..request.label.." #"..captureId..": "..frame.nodes.." đối tượng")return{state="completed",done=true,reason="Đã chụp "..frame.nodes.." đối tượng; chưa xác minh automation"}end})
-function app:beginCapture(label,options)local job=self.scheduler.jobs.capture if job.enabled then return false,"Đang có yêu cầu chụp; hãy chờ hoặc Dừng tất cả"end job.memory.
-captureRequest={label=label,options=options or{}}return self.scheduler:enable("capture")end app.storage=Storage.new(env,app.http,app.config)app.effects=Effects.new({game:
-GetService("Workspace"),game:GetService("Lighting")},runtime)app.movement=Movement.new(player,game:GetService("PathfindingService"),app.config,runtime)app.combat=Combat.new(app)
-app.notify=function(message)if app.ui then app.ui:notify(message)end end app.scheduler:register("connect",{requires={},timeout=20,run=function(ctx)assert(app.live,app.
-connectionError or"Không có kết nối game")local message=app.live:connect(ctx)app.notify(message)if app.ui then app.ui:render()end return{state="completed",done=true,reason=message
-}end})app.scheduler:register("inventory",{requires={"inventory.inspect"},timeout=15,run=function(ctx)local items=ctx:call("inventory.inspect",{})local count=0 for _ in pairs(items
-)do count+=1 end app.notify("Đã đọc "..count.." mục từ inventory")if app.ui then app.ui:render()end return{state="completed",done=true,reason="Đã đọc inventory thực"}end})function
-app:setConfig(key,value)local ok,reason=self.config:set(key,value)if not ok then self.notify(reason)end return ok,reason end app.config.changed=function(key)if key=="*"or not
-string.match(key,"^settings%.")then app.scheduler:stopAll("Cấu hình tác vụ đã thay đổi; bật lại khi sẵn sàng")end if key=="settings.lowEffects"or key=="*"then app.effects:set(app.
-config:get("settings.lowEffects"))end end app.scheduler:register("farm",Farm.definition(app))app.scheduler:register("seaUnlock",SeaUnlock.definition(app))for _,kind in ipairs({"combat"
-,"boss","materials"})do app.scheduler:register(kind,Hunts.definition(app,kind))end app.scheduler:register("race",Race.definition(app))for _,kind in ipairs({"raid","events"})do app
-.scheduler:register(kind,Expeditions.definition(app,kind))end app.scheduler:register("fruit",Fruit.definition(app))app.scheduler:register("stats",Stats.definition(app))app.
-scheduler:register("travel",Travel.definition(app))progress("window")app.ui=Window.new(app)progress("pages")Pages.mount(app,app.ui)progress("events")local uiAt=0 app.scope:connect(
-ready.runService.Heartbeat,function()app.scheduler:tick()if runtime.now()-uiAt>=0.2 then app.ui:update();uiAt=runtime.now()end end)app.scope:connect(player.CharacterRemoving,
-function()app.scheduler:respawn()app.notify("Đã hủy điều khiển cũ; chờ hồi sinh và đọc lại trạng thái. Lệnh chưa rõ kết quả vẫn bị khóa.")end)local bootPlace=game.PlaceId app.
-scope:connect(game:GetPropertyChangedSignal("PlaceId"),function()if game.PlaceId~=bootPlace then app.scheduler:stopAll("PlaceId thay đổi; cần nạp adapter đúng Sea")end end)app.ui:
-update()env.BF_TOOLKIT_INSTANCE=app if not env.BF_TOOLKIT_ADAPTER and app.live and app.live.definition then app.scheduler:enable("connect")end return app end)if not success then
-app:destroy();error("BF Toolkit không khởi động: "..tostring(result))end return result end return Main end __modules["combat/AttackInput"]=function()local Input={}Input.__index=
-Input function Input.new(app)local self=setmetatable({app=app,available=false},Input)local ok,service=pcall(function()local vu=game:GetService("VirtualUser")assert(type(vu.
-CaptureController)=="function"and type(vu.Button1Down)=="function"and type(vu.Button1Up)=="function","Thiếu API VirtualUser")return vu end)self.available=ok if ok then self.
-service=service else self.reason=tostring(service)end local managerOk,manager=pcall(function()local value=game:GetService("VirtualInputManager")assert(type(value.
+.config)app.gateway=Gateway.new(runtime,app.adapter,app.budget)app.scheduler=Scheduler.new(runtime,app.gateway,function(job)if app.ui and(job.id=="farm"or job.id=="seaUnlock"or
+job.id=="connect")and(job.state=="error"or(job.state=="waiting"and not job.enabled))then app.ui.selected=job.id=="connect"and"Overview"or"farm"app.ui:setHidden(false)app.ui:notify(
+job.reason)end end)app.evidence=EvidenceStore.new()app.recorder=Recorder.new(game,player,runtime.now)app.scheduler:register("capture",{requires={},timeout=15,run=function(ctx)
+local request=assert(ctx.memory.captureRequest,"Thiếu yêu cầu chụp")ctx:status("Đọc dữ liệu",request.label,"","Không gọi remote")local frame=app.recorder:capture(ctx,request.
+options)ctx:check()local captureId=app.evidence:put(request.label,frame)app.notify("Đã lưu snapshot "..request.label.." #"..captureId..": "..frame.nodes.." đối tượng")return{state
+="completed",done=true,reason="Đã chụp "..frame.nodes.." đối tượng; chưa xác minh automation"}end})function app:beginCapture(label,options)local job=self.scheduler.jobs.capture if
+job.enabled then return false,"Đang có yêu cầu chụp; hãy chờ hoặc Dừng tất cả"end job.memory.captureRequest={label=label,options=options or{}}return self.scheduler:enable("capture"
+)end app.storage=Storage.new(env,app.http,app.config)app.effects=Effects.new({game:GetService("Workspace"),game:GetService("Lighting")},runtime)app.movement=Movement.new(player,
+game:GetService("PathfindingService"),app.config,runtime)app.combat=Combat.new(app)app.notify=function(message)if app.ui then app.ui:notify(message)end end app.scheduler:register("connect"
+,{requires={},timeout=20,run=function(ctx)assert(app.live,app.connectionError or"Không có kết nối game")local message=app.live:connect(ctx)app.notify(message)if app.ui then app.ui
+:render()end return{state="completed",done=true,reason=message}end})app.scheduler:register("inventory",{requires={"inventory.inspect"},timeout=15,run=function(ctx)local items=ctx:
+call("inventory.inspect",{})local count=0 for _ in pairs(items)do count+=1 end app.notify("Đã đọc "..count.." mục từ inventory")if app.ui then app.ui:render()end return{state="completed"
+,done=true,reason="Đã đọc inventory thực"}end})function app:setConfig(key,value)local ok,reason=self.config:set(key,value)if not ok then self.notify(reason)end return ok,reason
+end app.config.changed=function(key)if key=="*"or not string.match(key,"^settings%.")then app.scheduler:stopAll("Cấu hình tác vụ đã thay đổi; bật lại khi sẵn sàng")end if key=="settings.lowEffects"
+or key=="*"then app.effects:set(app.config:get("settings.lowEffects"))end end app.scheduler:register("farm",Farm.definition(app))app.scheduler:register("seaUnlock",SeaUnlock.
+definition(app))for _,kind in ipairs({"combat","boss","materials"})do app.scheduler:register(kind,Hunts.definition(app,kind))end app.scheduler:register("race",Race.definition(app)
+)for _,kind in ipairs({"raid","events"})do app.scheduler:register(kind,Expeditions.definition(app,kind))end app.scheduler:register("fruit",Fruit.definition(app))app.scheduler:
+register("stats",Stats.definition(app))app.scheduler:register("travel",Travel.definition(app))progress("window")app.ui=Window.new(app)progress("pages")Pages.mount(app,app.ui)
+progress("events")local uiAt=0 app.scope:connect(ready.runService.Heartbeat,function()app.scheduler:tick()if runtime.now()-uiAt>=0.2 then app.ui:update();uiAt=runtime.now()end end
+)app.scope:connect(player.CharacterRemoving,function()app.scheduler:respawn()app.notify("Đã hủy điều khiển cũ; chờ hồi sinh và đọc lại trạng thái. Lệnh chưa rõ kết quả vẫn bị khóa."
+)end)local bootPlace=game.PlaceId app.scope:connect(game:GetPropertyChangedSignal("PlaceId"),function()if game.PlaceId~=bootPlace then app.scheduler:stopAll("PlaceId thay đổi; cần nạp adapter đúng Sea"
+)end end)app.ui:update()env.BF_TOOLKIT_INSTANCE=app if not env.BF_TOOLKIT_ADAPTER and app.live and app.live.definition then app.scheduler:enable("connect")end return app end)if
+not success then app:destroy();error("BF Toolkit không khởi động: "..tostring(result))end return result end return Main end __modules["combat/AttackInput"]=function()local Input={
+}Input.__index=Input function Input.new(app)local self=setmetatable({app=app,available=false},Input)local ok,service=pcall(function()local vu=game:GetService("VirtualUser")assert(
+type(vu.CaptureController)=="function"and type(vu.Button1Down)=="function"and type(vu.Button1Up)=="function","Thiếu API VirtualUser")return vu end)self.available=ok if ok then
+self.service=service else self.reason=tostring(service)end local managerOk,manager=pcall(function()local value=game:GetService("VirtualInputManager")assert(type(value.
 SendMouseButtonEvent)=="function","Thiếu SendMouseButtonEvent")return value end)self.managerAvailable=managerOk if managerOk then self.manager=manager else self.managerReason=
 tostring(manager)end return self end function Input:modes()local modes={"Tool"}if self.available then table.insert(modes,"VirtualUser")end if self.managerAvailable then table.
 insert(modes,"VirtualInputManager")end return modes end function Input:pulse(ctx,tool,mode)ctx:check()if mode=="Tool"then ctx.scope:add(function()pcall(function()tool:Deactivate()
@@ -94,56 +95,57 @@ get("combat.skillKeys")),"[%w]+")do chosen[key]=true end for _,skill in ipairs(s
 now()+math.max(skill.cooldown,0.5)Common.action(ctx,"combat.cast",{target=targetId,tool=resolved.tool,skill=skill.id})break end end end ctx:sleep(app.config:get("combat.interval")
 )local after=ctx:call("target.inspect",{id=targetId})if after.exists and after.alive==false then return Common.cycle("Đã xác nhận mục tiêu bị hạ",1)end if not after.exists then
 return Common.wait("Mục tiêu biến mất; chờ tiến độ nhiệm vụ xác nhận",1)end return Common.wait("Đang chiến đấu; chưa xác nhận hoàn thành",0.5,type(after.health)=="number"and after
-.health<target.health)end return Combat end __modules["core/Adapter"]=function()local Adapter={}Adapter.__index=Adapter local modes={["quest.active"]="read",["target.search"]="write"
-,["inventory.inspect"]="read",["quest.approach"]="write",["fruit.approach"]="write",["player.snapshot"]="read",["quest.inspect"]="read",["quest.accept"]="write",["quest.claim"]="write"
-,["target.select"]="read",["target.inspect"]="read",["combat.resolve"]="read",["combat.attack"]="write",["combat.approach"]="write",["combat.skills"]="read",["combat.cast"]="write"
-,["hunt.inspect"]="read",["hunt.acceptQuest"]="write",["race.inspect"]="read",["race.step"]="write",["race.purchase"]="spend",["raid.inspect"]="read",["raid.step"]="write",["raid.purchase"
-]="spend",["raid.awakening"]="read",["raid.awaken"]="spend",["event.inspect"]="read",["event.step"]="write",["event.purchase"]="spend",["fruit.scan"]="read",["fruit.inspect"]="read"
-,["fruit.pickup"]="write",["fruit.store"]="write",["stats.inspect"]="read",["stats.allocate"]="spend",["travel.inspect"]="read",["travel.arrived"]="read",["travel.transition"]="write"
-,}Adapter.modes=modes function Adapter.new(definition,placeId)local self=setmetatable({methods={},catalog={},reason="Chưa có adapter Blox Fruits xác thực"},Adapter)if definition==
-nil then return self end if type(definition)~="table"or definition.version~=1 or type(definition.methods)~="table"or type(definition.places)~="table"or not table.find({1,2,3},
-definition.places[placeId])then self.reason="Adapter sai version hoặc chưa xác nhận PlaceId hiện tại"return self end if type(definition.evidence)~="string"or#definition.evidence<8
-then self.reason="Adapter thiếu nguồn dữ liệu kiểm chứng"return self end self.catalog=definition.catalog or{}self.sea=definition.places[placeId]for name,method in pairs(definition
-.methods)do if type(name)=="string"and type(method)=="table"and type(method.run)=="function"and type(method.evidence)=="string"and#method.evidence>=8 and modes[name]==method.mode
-then self.methods[name]=method end end self.reason="Adapter đã được khai báo; chưa đồng nghĩa đã kiểm thử trong game"return self end function Adapter:check(names)local missing={}
-for _,name in ipairs(names)do if not self.methods[name]then table.insert(missing,name)end end if#missing>0 then return false,"Thiếu dữ liệu/API: "..table.concat(missing,", ")end
-return true end function Adapter:options(catalogName)local result={}for _,item in ipairs(self.catalog[catalogName]or{})do if type(item.id)=="string"then table.insert(result,{value
-=item.id,label=item.label or item.id})end end return result end return Adapter end __modules["core/Budget"]=function()local Budget={}Budget.__index=Budget function Budget.new(
-config)return setmetatable({config=config,reserved={},uncertain=false},Budget)end function Budget:reserve(category,costs)if self.uncertain then return false,"Có lệnh chưa rõ kết quả; cần đối soát inventory trước"
-end if self.config:get("spend."..tostring(category))~=true then return false,"Chưa bật quyền tiêu tài nguyên: "..tostring(category)end if type(costs)~="table"or next(costs)==nil
-then return false,"Thiếu báo giá tài nguyên"end for currency,amount in pairs(costs)do local cap=self.config:get("budget."..tostring(currency))if type(amount)~="number"or amount~=
-amount or amount<0 or amount%1~=0 or type(cap)~="number"then return false,"Báo giá/đơn vị tài nguyên không hợp lệ"end if(self.reserved[currency]or 0)+amount>cap then return false,"Vượt ngân sách phiên: "
-..currency end end for currency,amount in pairs(costs)do self.reserved[currency]=(self.reserved[currency]or 0)+amount end return true end return Budget end __modules["core/Config"
-]=function()local Config={}Config.__index=Config Config.VERSION=1 Config.schema={["farm.sea"]={default="Auto",choices={"Auto","1","2","3"}},["farm.unlockSeas"]={default=false},["combat.weapon"
-]={default="",kind="string"},["combat.input"]={default="Auto",choices={"Auto","Tool","VirtualUser","VirtualInputManager"}},["combat.enemy"]={default="",kind="string"},["combat.range"
-]={default=5,min=3,max=12,integer=true},["combat.mastery"]={default="melee",choices={"melee","sword","gun","fruit"}},["combat.trainMastery"]={default=false},["combat.finishAt"]={
-default=25,min=1,max=100},["combat.interval"]={default=0.8,min=0.4,max=5},["combat.skills"]={default=false},["combat.skillKeys"]={default="Z,X,C",kind="string"},["boss.target"]={
-default="",kind="string"},["boss.quest"]={default=false},["materials.target"]={default="",kind="string"},["materials.count"]={default=10,min=1,max=10000,integer=true},["materials.noDropTimeout"
-]={default=600,min=60,max=3600,integer=true},["race.version"]={default="V3",choices={"V3","V2","V4"}},["raid.target"]={default="",kind="string"},["raid.range"]={default=200,min=30
-,max=600,integer=true},["raid.awaken"]={default=false},["events.target"]={default="",kind="string"},["events.range"]={default=300,min=30,max=1000,integer=true},["fruit.pickup"]={
-default=false},["fruit.store"]={default=false},["stats.melee"]={default=1,min=0,max=10,integer=true},["stats.defense"]={default=1,min=0,max=10,integer=true},["stats.sword"]={
-default=0,min=0,max=10,integer=true},["stats.gun"]={default=0,min=0,max=10,integer=true},["stats.fruit"]={default=1,min=0,max=10,integer=true},["stats.batch"]={default=3,min=1,max
-=30,integer=true},["travel.target"]={default="",kind="string"},["travel.mode"]={default="Walk",choices={"Walk","Tween"}},["travel.speed"]={default=80,min=20,max=150,integer=true},["stats.cap"
-]={default=0,min=0,max=100000,integer=true},["travel.timeout"]={default=40,min=5,max=90,integer=true},["settings.lowEffects"]={default=false},["settings.hotkey"]={default="RightControl"
-,choices={"RightControl","LeftAlt","F8"}},["spend.purchase"]={default=false,session=true},["spend.awakening"]={default=false,session=true},["spend.race"]={default=false,session=
-true},["spend.stats"]={default=false,session=true},["budget.Beli"]={default=0,min=0,max=100000000,integer=true},["budget.Fragments"]={default=0,min=0,max=1000000,integer=true},["budget.Points"
-]={default=0,min=0,max=10000,integer=true},}local function validate(spec,value)if spec.choices then return table.find(spec.choices,value)~=nil elseif type(spec.default)=="boolean"
-then return type(value)=="boolean"elseif spec.kind=="string"then return type(value)=="string"and#value<=128 else return type(value)=="number"and value==value and value>-math.huge
-and value<math.huge and value>=spec.min and value<=spec.max and(not spec.integer or value%1==0)end end function Config.new()local values={}for key,spec in pairs(Config.schema)do
-values[key]=spec.default end return setmetatable({values=values,changed=nil},Config)end function Config:get(key)return self.values[key]end function Config:set(key,value)local spec
-=Config.schema[key]if not spec or not validate(spec,value)then return false,"Giá trị cấu hình không hợp lệ: "..tostring(key)end self.values[key]=value if self.changed then self.
-changed(key,value)end return true end function Config:export()local values={}for key,value in pairs(self.values)do if not Config.schema[key].session then values[key]=value end end
-return{version=Config.VERSION,values=values}end function Config:import(data)if type(data)~="table"or data.version~=Config.VERSION or type(data.values)~="table"then return false,"Sai schema/version cấu hình"
-end for key,value in pairs(data.values)do local spec=Config.schema[key]if not spec or not validate(spec,value)then return false,"Sai cấu hình: "..tostring(key)end end for key,spec
-in pairs(Config.schema)do local value=data.values[key]if spec.session then value=false end if value==nil then value=spec.default end self.values[key]=value end if self.changed
-then self.changed("*",nil)end return true end return Config end __modules["core/Gateway"]=function()local Gateway={}Gateway.__index=Gateway function Gateway.new(runtime,adapter,
-budget)return setmetatable({runtime=runtime,adapter=adapter,budget=budget,nextAt={},globalAt=0,uncertain=false,audit={}},Gateway)end function Gateway:record(name,state)table.
-insert(self.audit,{at=self.runtime.now(),name=name,state=state})if#self.audit>100 then table.remove(self.audit,1)end end function Gateway:invoke(ctx,name,payload)ctx:check()local
-method=self.adapter.methods[name]assert(method,"Thiếu dữ liệu/API: "..name)local transactional=method.mode=="spend"or(method.mode~="read"and method.localControl~=true)if method.
-mode~="read"and self.uncertain then error("Khóa ghi: kết quả lệnh trước chưa rõ; cần đối soát")end local tries=method.mode=="read"and 2 or 1 for attempt=1,tries do local delay=
-math.max(self.nextAt[name]or 0,self.globalAt)-self.runtime.now()if delay>0 then ctx:sleep(delay,"Giới hạn tần suất: "..name)end ctx:check()local quote if method.mode=="spend"then
-assert(type(method.quote)=="function","Thiếu hàm báo giá: "..name)quote=method.quote(payload)assert(type(quote)=="table","Báo giá rỗng")local categories={["race.purchase"]="race",["raid.awaken"
-]="awakening",["raid.purchase"]="purchase",["event.purchase"]="purchase",["stats.allocate"]="stats"}if categories[name]then assert(quote.category==categories[name],"Sai nhóm quyền chi tiêu: "
+.health<target.health)end return Combat end __modules["core/Adapter"]=function()local Adapter={}Adapter.__index=Adapter local modes={["quest.active"]="read",["seaUnlock.inspect"]="read"
+,["seaUnlock.action"]="write",["target.search"]="write",["inventory.inspect"]="read",["quest.approach"]="write",["fruit.approach"]="write",["player.snapshot"]="read",["quest.inspect"
+]="read",["quest.accept"]="write",["quest.claim"]="write",["target.select"]="read",["target.inspect"]="read",["combat.resolve"]="read",["combat.attack"]="write",["combat.approach"
+]="write",["combat.skills"]="read",["combat.cast"]="write",["hunt.inspect"]="read",["hunt.acceptQuest"]="write",["race.inspect"]="read",["race.step"]="write",["race.purchase"]="spend"
+,["raid.inspect"]="read",["raid.step"]="write",["raid.purchase"]="spend",["raid.awakening"]="read",["raid.awaken"]="spend",["event.inspect"]="read",["event.step"]="write",["event.purchase"
+]="spend",["fruit.scan"]="read",["fruit.inspect"]="read",["fruit.pickup"]="write",["fruit.store"]="write",["stats.inspect"]="read",["stats.allocate"]="spend",["travel.inspect"]="read"
+,["travel.arrived"]="read",["travel.transition"]="write",}Adapter.modes=modes function Adapter.new(definition,placeId)local self=setmetatable({methods={},catalog={},reason="Chưa có adapter Blox Fruits xác thực"
+},Adapter)if definition==nil then return self end if type(definition)~="table"or definition.version~=1 or type(definition.methods)~="table"or type(definition.places)~="table"or
+not table.find({1,2,3},definition.places[placeId])then self.reason="Adapter sai version hoặc chưa xác nhận PlaceId hiện tại"return self end if type(definition.evidence)~="string"
+or#definition.evidence<8 then self.reason="Adapter thiếu nguồn dữ liệu kiểm chứng"return self end self.catalog=definition.catalog or{}self.sea=definition.places[placeId]for name,
+method in pairs(definition.methods)do if type(name)=="string"and type(method)=="table"and type(method.run)=="function"and type(method.evidence)=="string"and#method.evidence>=8 and
+modes[name]==method.mode then self.methods[name]=method end end self.reason="Adapter đã được khai báo; chưa đồng nghĩa đã kiểm thử trong game"return self end function Adapter:
+check(names)local missing={}for _,name in ipairs(names)do if not self.methods[name]then table.insert(missing,name)end end if#missing>0 then return false,"Thiếu dữ liệu/API: "..
+table.concat(missing,", ")end return true end function Adapter:options(catalogName)local result={}for _,item in ipairs(self.catalog[catalogName]or{})do if type(item.id)=="string"
+then table.insert(result,{value=item.id,label=item.label or item.id})end end return result end return Adapter end __modules["core/Budget"]=function()local Budget={}Budget.__index=
+Budget function Budget.new(config)return setmetatable({config=config,reserved={},uncertain=false},Budget)end function Budget:reserve(category,costs)if self.uncertain then return
+false,"Có lệnh chưa rõ kết quả; cần đối soát inventory trước"end if self.config:get("spend."..tostring(category))~=true then return false,"Chưa bật quyền tiêu tài nguyên: "..
+tostring(category)end if type(costs)~="table"or next(costs)==nil then return false,"Thiếu báo giá tài nguyên"end for currency,amount in pairs(costs)do local cap=self.config:get("budget."
+..tostring(currency))if type(amount)~="number"or amount~=amount or amount<0 or amount%1~=0 or type(cap)~="number"then return false,"Báo giá/đơn vị tài nguyên không hợp lệ"end if(
+self.reserved[currency]or 0)+amount>cap then return false,"Vượt ngân sách phiên: "..currency end end for currency,amount in pairs(costs)do self.reserved[currency]=(self.reserved[
+currency]or 0)+amount end return true end return Budget end __modules["core/Config"]=function()local Config={}Config.__index=Config Config.VERSION=1 Config.schema={["farm.sea"]={
+default="Auto",choices={"Auto","1","2","3"}},["farm.quickStart"]={default=true},["farm.unlockSeas"]={default=false},["combat.weapon"]={default="",kind="string"},["combat.input"]={
+default="Auto",choices={"Auto","Tool","VirtualUser","VirtualInputManager"}},["combat.enemy"]={default="",kind="string"},["combat.range"]={default=5,min=3,max=12,integer=true},["combat.mastery"
+]={default="melee",choices={"melee","sword","gun","fruit"}},["combat.trainMastery"]={default=false},["combat.finishAt"]={default=25,min=1,max=100},["combat.interval"]={default=0.8
+,min=0.4,max=5},["combat.skills"]={default=false},["combat.skillKeys"]={default="Z,X,C",kind="string"},["boss.target"]={default="",kind="string"},["boss.quest"]={default=false},["materials.target"
+]={default="",kind="string"},["materials.count"]={default=10,min=1,max=10000,integer=true},["materials.noDropTimeout"]={default=600,min=60,max=3600,integer=true},["race.version"]={
+default="V3",choices={"V3","V2","V4"}},["raid.target"]={default="",kind="string"},["raid.range"]={default=200,min=30,max=600,integer=true},["raid.awaken"]={default=false},["events.target"
+]={default="",kind="string"},["events.range"]={default=300,min=30,max=1000,integer=true},["fruit.pickup"]={default=false},["fruit.store"]={default=false},["stats.melee"]={default=
+1,min=0,max=10,integer=true},["stats.defense"]={default=1,min=0,max=10,integer=true},["stats.sword"]={default=0,min=0,max=10,integer=true},["stats.gun"]={default=0,min=0,max=10,
+integer=true},["stats.fruit"]={default=1,min=0,max=10,integer=true},["stats.batch"]={default=3,min=1,max=30,integer=true},["travel.target"]={default="",kind="string"},["travel.mode"
+]={default="Walk",choices={"Walk","Tween"}},["travel.speed"]={default=80,min=20,max=150,integer=true},["stats.cap"]={default=0,min=0,max=100000,integer=true},["travel.timeout"]={
+default=40,min=5,max=90,integer=true},["settings.lowEffects"]={default=false},["settings.hotkey"]={default="RightControl",choices={"RightControl","LeftAlt","F8"}},["spend.purchase"
+]={default=false,session=true},["spend.awakening"]={default=false,session=true},["spend.race"]={default=false,session=true},["spend.stats"]={default=false,session=true},["budget.Beli"
+]={default=0,min=0,max=100000000,integer=true},["budget.Fragments"]={default=0,min=0,max=1000000,integer=true},["budget.Points"]={default=0,min=0,max=10000,integer=true},}local
+function validate(spec,value)if spec.choices then return table.find(spec.choices,value)~=nil elseif type(spec.default)=="boolean"then return type(value)=="boolean"elseif spec.kind
+=="string"then return type(value)=="string"and#value<=128 else return type(value)=="number"and value==value and value>-math.huge and value<math.huge and value>=spec.min and value
+<=spec.max and(not spec.integer or value%1==0)end end function Config.new()local values={}for key,spec in pairs(Config.schema)do values[key]=spec.default end return setmetatable({
+values=values,changed=nil},Config)end function Config:get(key)return self.values[key]end function Config:set(key,value)local spec=Config.schema[key]if not spec or not validate(
+spec,value)then return false,"Giá trị cấu hình không hợp lệ: "..tostring(key)end self.values[key]=value if self.changed then self.changed(key,value)end return true end function
+Config:export()local values={}for key,value in pairs(self.values)do if not Config.schema[key].session then values[key]=value end end return{version=Config.VERSION,values=values}
+end function Config:import(data)if type(data)~="table"or data.version~=Config.VERSION or type(data.values)~="table"then return false,"Sai schema/version cấu hình"end for key,value
+in pairs(data.values)do local spec=Config.schema[key]if not spec or not validate(spec,value)then return false,"Sai cấu hình: "..tostring(key)end end for key,spec in pairs(Config.
+schema)do local value=data.values[key]if spec.session then value=false end if value==nil then value=spec.default end self.values[key]=value end if self.changed then self.changed("*"
+,nil)end return true end return Config end __modules["core/Gateway"]=function()local Gateway={}Gateway.__index=Gateway function Gateway.new(runtime,adapter,budget)return
+setmetatable({runtime=runtime,adapter=adapter,budget=budget,nextAt={},globalAt=0,uncertain=false,audit={}},Gateway)end function Gateway:record(name,state)table.insert(self.audit,{
+at=self.runtime.now(),name=name,state=state})if#self.audit>100 then table.remove(self.audit,1)end end function Gateway:invoke(ctx,name,payload)ctx:check()local method=self.adapter
+.methods[name]assert(method,"Thiếu dữ liệu/API: "..name)local transactional=method.mode=="spend"or(method.mode~="read"and method.localControl~=true)if method.mode~="read"and self.
+uncertain then error("Khóa ghi: kết quả lệnh trước chưa rõ; cần đối soát")end local tries=method.mode=="read"and 2 or 1 for attempt=1,tries do local delay=math.max(self.nextAt[
+name]or 0,self.globalAt)-self.runtime.now()if delay>0 then ctx:sleep(delay,"Giới hạn tần suất: "..name)end ctx:check()local quote if method.mode=="spend"then assert(type(method.
+quote)=="function","Thiếu hàm báo giá: "..name)quote=method.quote(payload)assert(type(quote)=="table","Báo giá rỗng")local categories={["race.purchase"]="race",["raid.awaken"]="awakening"
+,["raid.purchase"]="purchase",["event.purchase"]="purchase",["stats.allocate"]="stats"}if categories[name]then assert(quote.category==categories[name],"Sai nhóm quyền chi tiêu: "
 ..name)end if name=="stats.allocate"then assert(type(quote.costs)=="table"and quote.costs.Points==payload.points,"Báo giá Points không khớp số phân bổ")end local ok,reason=self.
 budget:reserve(quote.category,quote.costs)assert(ok,reason)end local now=self.runtime.now()self.nextAt[name]=now+math.max(0.4,tonumber(method.interval)or 1)self.globalAt=now+0.35
 local finished,packed,dispatched=false,nil,false local thread=self.runtime.defer(function()if ctx.cancelled then return end dispatched=true packed=table.pack(pcall(method.run,
@@ -291,26 +293,29 @@ quest,current if not ctx.memory.farmQuest and app.adapter.methods["quest.active"
 current or not current.visible or(state.sea==2 and not current.id)then ctx.memory.unlockChain=true return SeaUnlock.run(app,ctx,state)end end if ctx.memory.farmQuest then quest=
 findQuest(catalog,ctx.memory.farmQuest,state.sea)assert(quest,"Quest đang xử lý đã mất khỏi catalog; không tự đổi nhiệm vụ")else if current then if current.visible and not current
 .id then return Common.wait(current.reason or"Chưa nhận diện được nhiệm vụ đang có",5)end if current.id then quest=findQuest(catalog,current.id,state.sea)end end quest=quest or
-QuestSelector.choose(catalog,state.sea,state.level)end if not quest then return Common.wait("Chưa có quest xác thực cho cấp "..state.level.." / Sea "..state.sea,10)end local
-status=inspect(ctx,quest.id)ctx:status("Nhiệm vụ",quest.label or quest.id,tostring(status.progress or"?").."/"..tostring(status.total or"?"))local mismatch=conflict(status,quest.
-id)if mismatch then return Common.wait(mismatch,5)end if status.eligible~=true then return Common.wait(status.reason or"Chưa đủ điều kiện nhận quest")end ctx.memory.farmQuest=
-quest.id if status.completed==true then if status.claimRequired==true and status.rewardClaimed~=true then local ready,missing=app.adapter:check({"quest.claim"})if not ready then
-return Common.wait(missing)end Common.once(ctx,"claim:"..quest.id,"quest.claim",{id=quest.id})status=inspect(ctx,quest.id)if status.rewardClaimed~=true then return Common.wait("Đã yêu cầu nhận thưởng; chưa đọc được xác nhận"
-)end elseif status.rewardClaimed~=true then return Common.wait("Chờ xác nhận thưởng/hoàn thành từ game")end forget(ctx,"accept:"..quest.id)forget(ctx,"claim:"..quest.id)if
-unlockDue then if status.active then return Common.wait("Đã đối chiếu thưởng; chờ quest đóng trước khi mở Sea",2)end ctx.memory.farmQuest,ctx.memory.unlockChain=nil,true return
-SeaUnlock.run(app,ctx,state)end assert(Common.validRevision(status.revision),"Cần revision/instance quest để nhận vòng tiếp theo an toàn")local nextQuest=QuestSelector.choose(
-catalog,state.sea,state.level)if not nextQuest then return Common.wait("Đã xác nhận thưởng; chưa có quest tiếp theo đúng level",10)end if nextQuest.id~=quest.id then local
-nextStatus=inspect(ctx,nextQuest.id)local nextConflict=conflict(nextStatus,nextQuest.id)if nextConflict and nextStatus.activeQuestId~=quest.id then return Common.wait(nextConflict
-)end if not nextStatus.eligible then return Common.wait(nextStatus.reason or"Quest kế tiếp chưa đủ điều kiện")end end local ready,why,progressed=approach(app,ctx,nextQuest.id)if
-not ready then return Common.wait(why,1,progressed)end ctx.memory.farmNext=nextQuest.id ctx.memory.farmNextKey="nextQuest:"..quest.id..":"..tostring(status.revision)..":"..
-nextQuest.id Common.once(ctx,ctx.memory.farmNextKey,"quest.accept",{id=nextQuest.id})local nextStatus=inspect(ctx,nextQuest.id)if nextStatus.active~=true or nextStatus.completed==
-true or conflict(nextStatus,nextQuest.id)then return Common.wait("Chờ xác nhận nhiệm vụ mới; không gửi trùng lệnh nhận",3)end ctx.memory.farmQuest=nextQuest.id forget(ctx,ctx.
-memory.farmNextKey)ctx.memory.farmNext=nil ctx.memory.farmNextKey=nil return Common.cycle("Thưởng và nhiệm vụ tiếp theo đã được xác nhận",2)end if status.active~=true then local
-ready,why,progressed=approach(app,ctx,quest.id)if not ready then return Common.wait(why,1,progressed)end Common.once(ctx,"accept:"..quest.id,"quest.accept",{id=quest.id})status=
-inspect(ctx,quest.id)if status.active~=true or conflict(status,quest.id)then return Common.wait("Chưa xác nhận đã nhận đúng nhiệm vụ",3)end end forget(ctx,"accept:"..quest.id)
-local target=ctx:call("target.select",{kind="quest",id=quest.id})if not target.id then if app.adapter.methods["target.search"]then local search=ctx:call("target.search",{kind="quest"
-,id=quest.id})return Common.wait(search.reason or"Đang tìm mục tiêu nhiệm vụ",2,search.progressed==true)end return Common.wait(target.reason or"Chờ mục tiêu nhiệm vụ xuất hiện",4)
-end return app.combat:engage(ctx,target.id)end}end return Farm end __modules["features/Fruit"]=function()local Common=__require("features/Common")local Fruit={}function Fruit.
+QuestSelector.choose(catalog,state.sea,state.level,state.position)end if not quest and app.live and app.live.definition then local attempts=ctx.memory.catalogAttempts or 0 assert(
+attempts<3,"Đã làm mới 3 lần nhưng chưa có quest đúng LV "..state.level.." / Sea "..state.sea.."; cần dữ liệu NPC/quest của phiên này. Không đoán vị trí.")ctx.memory.
+catalogAttempts=attempts+1 ctx:status("Đọc lại quest theo cấp","LV "..state.level,tostring(attempts+1).."/3","Catalog có thể chưa tải NPC khởi đầu")app.live:connect(ctx)catalog=
+app.adapter.catalog.quests quest=QuestSelector.choose(catalog,state.sea,state.level,state.position)end if not quest then return Common.wait("Chưa có quest xác thực cho cấp "..
+state.level.." / Sea "..state.sea,10)end ctx.memory.catalogAttempts=nil local status=inspect(ctx,quest.id)ctx:status("Nhiệm vụ",quest.label or quest.id,tostring(status.progress or"?"
+).."/"..tostring(status.total or"?"))local mismatch=conflict(status,quest.id)if mismatch then return Common.wait(mismatch,5)end if status.eligible~=true then return Common.wait(
+status.reason or"Chưa đủ điều kiện nhận quest")end ctx.memory.farmQuest=quest.id if status.completed==true then if status.claimRequired==true and status.rewardClaimed~=true then
+local ready,missing=app.adapter:check({"quest.claim"})if not ready then return Common.wait(missing)end Common.once(ctx,"claim:"..quest.id,"quest.claim",{id=quest.id})status=
+inspect(ctx,quest.id)if status.rewardClaimed~=true then return Common.wait("Đã yêu cầu nhận thưởng; chưa đọc được xác nhận")end elseif status.rewardClaimed~=true then return
+Common.wait("Chờ xác nhận thưởng/hoàn thành từ game")end forget(ctx,"accept:"..quest.id)forget(ctx,"claim:"..quest.id)if unlockDue then if status.active then return Common.wait("Đã đối chiếu thưởng; chờ quest đóng trước khi mở Sea"
+,2)end ctx.memory.farmQuest,ctx.memory.unlockChain=nil,true return SeaUnlock.run(app,ctx,state)end assert(Common.validRevision(status.revision),"Cần revision/instance quest để nhận vòng tiếp theo an toàn"
+)local nextQuest=QuestSelector.choose(catalog,state.sea,state.level,state.position)if not nextQuest then return Common.wait("Đã xác nhận thưởng; chưa có quest tiếp theo đúng level"
+,10)end if nextQuest.id~=quest.id then local nextStatus=inspect(ctx,nextQuest.id)local nextConflict=conflict(nextStatus,nextQuest.id)if nextConflict and nextStatus.activeQuestId~=
+quest.id then return Common.wait(nextConflict)end if not nextStatus.eligible then return Common.wait(nextStatus.reason or"Quest kế tiếp chưa đủ điều kiện")end end local ready,why,
+progressed=approach(app,ctx,nextQuest.id)if not ready then return Common.wait(why,1,progressed)end ctx.memory.farmNext=nextQuest.id ctx.memory.farmNextKey="nextQuest:"..quest.id..":"
+..tostring(status.revision)..":"..nextQuest.id Common.once(ctx,ctx.memory.farmNextKey,"quest.accept",{id=nextQuest.id})local nextStatus=inspect(ctx,nextQuest.id)if nextStatus.
+active~=true or nextStatus.completed==true or conflict(nextStatus,nextQuest.id)then return Common.wait("Chờ xác nhận nhiệm vụ mới; không gửi trùng lệnh nhận",3)end ctx.memory.
+farmQuest=nextQuest.id forget(ctx,ctx.memory.farmNextKey)ctx.memory.farmNext=nil ctx.memory.farmNextKey=nil return Common.cycle("Thưởng và nhiệm vụ tiếp theo đã được xác nhận",2)
+end if status.active~=true then local ready,why,progressed=approach(app,ctx,quest.id)if not ready then return Common.wait(why,1,progressed)end Common.once(ctx,"accept:"..quest.id,"quest.accept"
+,{id=quest.id})status=inspect(ctx,quest.id)if status.active~=true or conflict(status,quest.id)then return Common.wait("Chưa xác nhận đã nhận đúng nhiệm vụ",3)end end forget(ctx,"accept:"
+..quest.id)local target=ctx:call("target.select",{kind="quest",id=quest.id})if not target.id then if app.adapter.methods["target.search"]then local search=ctx:call("target.search"
+,{kind="quest",id=quest.id})return Common.wait(search.reason or"Đang tìm mục tiêu nhiệm vụ",2,search.progressed==true)end return Common.wait(target.reason or"Chờ mục tiêu nhiệm vụ xuất hiện"
+,4)end return app.combat:engage(ctx,target.id)end}end return Farm end __modules["features/Fruit"]=function()local Common=__require("features/Common")local Fruit={}function Fruit.
 definition(app)return{requires={"player.snapshot","fruit.scan"},available=function()local needed={}if app.config:get("fruit.pickup")then table.insert(needed,"fruit.pickup");table.
 insert(needed,"fruit.inspect")end if app.config:get("fruit.store")then table.insert(needed,"fruit.store");table.insert(needed,"fruit.inspect")end return app.adapter:check(needed)
 end,run=function(ctx)local state,reason=Common.snapshot(ctx)if not state then return Common.wait(reason)end local fruits=ctx:call("fruit.scan",{})assert(type(fruits)=="table","fruit.scan phải trả danh sách"
@@ -341,17 +346,19 @@ hunt.count assert(now-progress.since<app.config:get("materials.noDropTimeout"),"
 )else ctx:status(kind=="boss"and"Theo dõi boss"or"Luyện mastery",id,tostring(hunt.progress or""))end local target=ctx:call("target.select",payload)if not target.id then if kind~="combat"
 and app.adapter.methods["target.search"]then local search=ctx:call("target.search",payload)return Common.wait(search.reason or"Đang tìm spawn",3,search.progressed==true)end return
 Common.wait(target.reason or"Chờ mục tiêu xuất hiện",5)end return app.combat:engage(ctx,target.id)end}end return Hunts end __modules["features/LevelFarm"]=function()local
-LevelFarm={}function LevelFarm.start(app,jobId)jobId=jobId or"farm"assert(jobId=="farm"or jobId=="seaUnlock","Sai tác vụ khởi động nhanh")if not app.live or not app.live.
-definition then return false,"Không có adapter Blox Fruits cho phiên này"end if app.gateway.uncertain then return false,"Lệnh trước chưa rõ kết quả; kiểm tra quest/inventory trước khi chạy tiếp"
-end local state=app.live.world:snapshot()if type(state.level)~="number"or state.level<1 then return false,"Chưa đọc được cấp hiện tại; chờ game tải nhân vật"end local tools,chosen
-=app.live.world:tools(),nil for _,category in ipairs({"Melee","Sword"})do for _,tool in ipairs(tools)do if tool.ToolTip==category and tool.Enabled then chosen=tool;break end end
-if chosen then break end end if not chosen then return false,"Mang một Tool Melee hoặc Sword dùng M1 trước khi bật Auto Farm LV"end app.scheduler:stopAll("Chuyển sang Auto Farm LV"
-)for key,value in pairs({["farm.sea"]="Auto",["combat.weapon"]=chosen.Name,["travel.mode"]="Tween",["combat.input"]="Auto",["combat.skills"]=false,["combat.trainMastery"]=false})
-do assert(app:setConfig(key,value))end local ok,reason=app.scheduler:enable(jobId)if not ok then return false,reason end if app.ui then app.ui:setHidden(true)end return true,(
-jobId=="farm"and"Auto Farm LV "or"Chuỗi mở Sea • LV ")..state.level.." • "..chosen.Name.." • Tween"end return LevelFarm end __modules["features/Race"]=function()local Common=
-__require("features/Common")local Race={}function Race.definition(app)return{requires={"player.snapshot","race.inspect"},waitTimeout=300,run=function(ctx)local state,reason=Common
-.snapshot(ctx)if not state then return Common.wait(reason)end assert(type(state.race)=="string"and#state.race>0,"Chưa xác định được race")local version=tonumber(string.sub(app.
-config:get("race.version"),2))local payload={race=state.race,version=version}local status=ctx:call("race.inspect",payload)assert(type(status)=="table","race.inspect không trả trạng thái hợp lệ"
+LevelFarm={}function LevelFarm.start(app,jobId)jobId=jobId or"farm"assert(jobId=="farm"or jobId=="seaUnlock","Sai tác vụ khởi động nhanh")local function fail(reason)local job=app.
+scheduler.jobs[jobId]if job and not job.enabled then job.state,job.reason="waiting",reason app.scheduler:notify(job)end return false,reason end if not app.live or not app.live.
+definition then return fail("Không có adapter Blox Fruits cho phiên này")end if app.gateway.uncertain then return fail("Lệnh trước chưa rõ kết quả; kiểm tra quest/inventory trước khi chạy tiếp"
+)end local state=app.live.world:snapshot()if type(state.level)~="number"or state.level<1 then return fail("Chưa đọc được cấp hiện tại; chờ game tải nhân vật")end local tools,
+chosen=app.live.world:tools(),nil for _,category in ipairs({"Melee","Sword"})do for _,tool in ipairs(tools)do if tool.ToolTip==category and tool.Enabled then chosen=tool;break end
+end if chosen then break end end if not chosen then for _,category in ipairs({"Melee","Sword"})do for _,tool in ipairs(tools)do if tool.ToolTip==category then chosen=tool;break
+end end if chosen then break end end end if not chosen then return fail("Chưa thấy Tool Melee/Sword trong Backpack hoặc Character; chờ Combat tải hoặc trang bị vũ khí trước")end
+app.scheduler:stopAll("Chuyển sang Auto Farm LV")for key,value in pairs({["farm.sea"]="Auto",["combat.weapon"]=chosen.Name,["travel.mode"]="Tween",["combat.input"]="Auto",["combat.skills"
+]=false,["combat.trainMastery"]=false})do assert(app:setConfig(key,value))end local ok,reason=app.scheduler:enable(jobId)if not ok then return false,reason end if app.ui then app.
+ui:setHidden(true)end return true,(jobId=="farm"and"Auto Farm LV "or"Chuỗi mở Sea • LV ")..state.level.." • "..chosen.Name.." • Tween"end return LevelFarm end __modules["features/Race"
+]=function()local Common=__require("features/Common")local Race={}function Race.definition(app)return{requires={"player.snapshot","race.inspect"},waitTimeout=300,run=function(ctx)
+local state,reason=Common.snapshot(ctx)if not state then return Common.wait(reason)end assert(type(state.race)=="string"and#state.race>0,"Chưa xác định được race")local version=
+tonumber(string.sub(app.config:get("race.version"),2))local payload={race=state.race,version=version}local status=ctx:call("race.inspect",payload)assert(type(status)=="table","race.inspect không trả trạng thái hợp lệ"
 )if status.race~=nil and status.race~=state.race then return Common.wait("Race đã đổi trong khi đọc; kiểm tra lại trước khi tiếp tục",3)end assert(status.currentVersion==nil or(
 type(status.currentVersion)=="number"and status.currentVersion%1==0 and status.currentVersion>=1 and status.currentVersion<=4),"Phiên bản race không hợp lệ")if type(status.
 currentVersion)=="number"and status.currentVersion>=version then return Common.done("Đã đọc xác nhận "..state.race.." V"..status.currentVersion)end if status.version~=nil then
@@ -577,41 +584,41 @@ IsA("BasePart")then table.insert(self.spawns,{name=World.enemyName(part.Name),po
 huge})end end end table.sort(self.spawns,function(a,b)return a.distance<b.distance end)local locations=World.path(self.workspace,{"_WorldOrigin","Locations"})if locations then for
 _,item in ipairs(locations:GetChildren())do if#self.locations>=180 then break end if item:IsA("BasePart")then table.insert(self.locations,{id=self:id(item,"location"),label=item.
 Name,position=item.Position,sea=self.sea})end end end table.sort(self.locations,function(a,b)return a.label<b.label end)for id,object in pairs(self.objects)do if object.Parent==
-nil then self.objects[id]=nil end end end function World:snapshot()self:refresh()if self.raceVersionFor~=World.value(self.data,"Race")then self.raceVersion=nil end local human=
-self:character()return{sea=self.sea,level=World.value(self.data,"Level"),alive=human~=nil,race=World.value(self.data,"Race"),raceVersion=self.raceVersion,beli=World.value(self.
-data,"Beli"),fragments=World.value(self.data,"Fragments"),health=human and human.Health or 0,maxHealth=human and human.MaxHealth or 0}end function World:target(id)local model=self
-.objects[id]if not model or model.Parent~=self.enemyRoot or not model:IsA("Model")then return nil end if game:GetService("Players"):GetPlayerFromCharacter(model)then return nil
-end local human=model:FindFirstChildOfClass("Humanoid")local root=human and human.RootPart if human and World.number(human.Health)then return model,human,root and root:IsA("BasePart"
-)and root or nil end return nil end return World end __modules["game/QuestActions"]=function()local World=__require("game/ObservedWorld")local Catalog=__require("game/QuestCatalog"
-)local Scope=__require("core/Scope")local QuestActions={}function QuestActions.install(bridge)local app,world=bridge.app,bridge.world bridge.questRuns={}local generation=0 local
-function panel()local frame=World.path(app.playerGui,{"Main","Quest"})local title=frame and World.path(frame,{"Container","QuestTitle","Title"})if not frame or not frame:IsA("GuiObject"
-)or not title or not title:IsA("TextLabel")then return nil,nil,"Không đọc được Main.Quest.Container.QuestTitle.Title; bố cục game có thể đã đổi"end return frame,title end local
-function observe()local frame,title=panel()if not frame then return end for id,run in pairs(bridge.questRuns)do local quest=Catalog.findAny(bridge.catalog,id)if quest then local
-progress=Catalog.progress(title.Text,quest)if frame.Visible and progress then run.seen=true run.progress=math.max(run.progress or 0,progress)if progress==quest.count then run.
-fullProgress=true end end if run.seen and not frame.Visible then run.disappeared=true end end end end function bridge:bindQuestObserver()if self.questObserver then self.
-questObserver:close()end self.questObserver=Scope.new()local frame,title=panel()self.questFrame=frame if frame then self.questObserver:connect(frame:GetPropertyChangedSignal("Visible"
-),observe)self.questObserver:connect(title:GetPropertyChangedSignal("Text"),observe)end end function bridge:releaseQuestObserver()local jobs=app.scheduler and app.scheduler.jobs
-if jobs and((jobs.farm and jobs.farm.enabled)or(jobs.boss and jobs.boss.enabled))then return end if self.questObserver then self.questObserver:close()end if self.questHitScope
-then self.questHitScope:close();self.questHitScope=nil end self.questObserver,self.questFrame=nil,nil end app.scope:add(function()if bridge.questObserver then bridge.questObserver
-:close()end if bridge.questHitScope then bridge.questHitScope:close()end end)bridge:add("quest.active","read",function()local frame,title,reason=panel()if not frame then return{
-visible=true,reason=reason}end if not frame.Visible then return{visible=false}end local found for _,quest in ipairs(Catalog.all(bridge.catalog))do if Catalog.progress(title.Text,
-quest)~=nil then if found then return{visible=true,reason="Title khớp nhiều quest; chưa chọn được nhiệm vụ duy nhất"}end found=quest.id end end return{visible=true,id=found,reason
-=not found and"Nhiệm vụ hiện tại không khớp catalog/title được hỗ trợ"or nil}end,0.5)function bridge:watchQuestHit(ctx,model,human)observe()local frame,title=panel()if not frame
-or not frame.Visible then return end for id,run in pairs(self.questRuns)do local quest=Catalog.findAny(self.catalog,id)if quest and World.enemyName(model.Name)==quest.target and
-Catalog.progress(title.Text,quest)==quest.count-1 then if self.questHitScope then self.questHitScope:close()end local hitScope=Scope.new()self.questHitScope=hitScope local started
-,baseline=app.runtime.now(),World.value(world.data,"Beli")local function healthChanged()if ctx.cancelled or self.questRuns[id]~=run or human.Health>0 or app.runtime.now()-started>
-4 then return end local currentFrame,currentTitle=panel()if not currentFrame or(currentFrame.Visible and Catalog.progress(currentTitle.Text,quest)==nil)then return end run.
-finalDefeat,run.finalBeli,run.finalAt=true,baseline,app.runtime.now()hitScope:close()end hitScope:connect(human:GetPropertyChangedSignal("Health"),healthChanged)end end end bridge
-:add("quest.inspect","read",function(payload)local quest=Catalog.findAny(bridge.catalog,payload.id)assert(quest,"Nhiệm vụ không thuộc catalog của phiên chơi")local frame,title,
-reason=panel()if not frame then return{eligible=false,active=false,reason=reason,questId=quest.id}end if bridge.questFrame~=frame then bridge:bindQuestObserver()end observe()local
-progress,total=Catalog.progress(title.Text,quest)local run=bridge.questRuns[quest.id]local active=frame.Visible and progress~=nil if active and(not run or run.rewardConfirmed)then
-generation+=1 run={seen=true,progress=progress,generation=generation,baselineBeli=World.value(world.data,"Beli")}bridge.questRuns[quest.id]=run end if active then observe()end
-local beli=World.value(world.data,"Beli")local witnessed=run and run.finalDefeat and app.runtime.now()-run.finalAt<=6 local baseline=witnessed and run.finalBeli or(run and run.
-baselineBeli)local reward=run and(run.fullProgress or witnessed)and run.disappeared and not frame.Visible and World.number(beli)and World.number(baseline)and World.number(quest.
-rewardBeli)and quest.rewardBeli>0 and beli>=baseline+quest.rewardBeli if reward then run.rewardConfirmed=true end reward=run and run.rewardConfirmed==true local uncertain=run and
-run.seen and not frame.Visible and not reward local level=world:snapshot().level local levelReady=active or(World.number(level)and level>=quest.minLevel)return{eligible=not
-uncertain and levelReady,active=active,questId=quest.id,activeQuestId=frame.Visible and(active and quest.id or"other-visible-quest")or nil,completed=reward==true,rewardClaimed=
-reward==true,claimRequired=false,progress=progress or(run and run.progress),total=total or quest.count,revision=run and run.generation or 0,reason=uncertain and"Quest đã ẩn nhưng chưa đủ bằng chứng tiến độ + thưởng; dừng để đối soát"
+nil then self.objects[id]=nil end end end function World:snapshot()self:refresh()if self.raceVersionFor~=World.value(self.data,"Race")then self.raceVersion=nil end local human,
+root=self:character()return{sea=self.sea,level=World.value(self.data,"Level"),alive=human~=nil,race=World.value(self.data,"Race"),raceVersion=self.raceVersion,beli=World.value(
+self.data,"Beli"),fragments=World.value(self.data,"Fragments"),health=human and human.Health or 0,maxHealth=human and human.MaxHealth or 0,position=root and root.Position or nil}
+end function World:target(id)local model=self.objects[id]if not model or model.Parent~=self.enemyRoot or not model:IsA("Model")then return nil end if game:GetService("Players"):
+GetPlayerFromCharacter(model)then return nil end local human=model:FindFirstChildOfClass("Humanoid")local root=human and human.RootPart if human and World.number(human.Health)then
+return model,human,root and root:IsA("BasePart")and root or nil end return nil end return World end __modules["game/QuestActions"]=function()local World=__require("game/ObservedWorld"
+)local Catalog=__require("game/QuestCatalog")local Scope=__require("core/Scope")local QuestActions={}function QuestActions.install(bridge)local app,world=bridge.app,bridge.world
+bridge.questRuns={}local generation=0 local function panel()local frame=World.path(app.playerGui,{"Main","Quest"})local title=frame and World.path(frame,{"Container","QuestTitle","Title"
+})if not frame or not frame:IsA("GuiObject")or not title or not title:IsA("TextLabel")then return nil,nil,"Không đọc được Main.Quest.Container.QuestTitle.Title; bố cục game có thể đã đổi"
+end return frame,title end local function observe()local frame,title=panel()if not frame then return end for id,run in pairs(bridge.questRuns)do local quest=Catalog.findAny(bridge
+.catalog,id)if quest then local progress=Catalog.progress(title.Text,quest)if frame.Visible and progress then run.seen=true run.progress=math.max(run.progress or 0,progress)if
+progress==quest.count then run.fullProgress=true end end if run.seen and not frame.Visible then run.disappeared=true end end end end function bridge:bindQuestObserver()if self.
+questObserver then self.questObserver:close()end self.questObserver=Scope.new()local frame,title=panel()self.questFrame=frame if frame then self.questObserver:connect(frame:
+GetPropertyChangedSignal("Visible"),observe)self.questObserver:connect(title:GetPropertyChangedSignal("Text"),observe)end end function bridge:releaseQuestObserver()local jobs=app.
+scheduler and app.scheduler.jobs if jobs and((jobs.farm and jobs.farm.enabled)or(jobs.boss and jobs.boss.enabled))then return end if self.questObserver then self.questObserver:
+close()end if self.questHitScope then self.questHitScope:close();self.questHitScope=nil end self.questObserver,self.questFrame=nil,nil end app.scope:add(function()if bridge.
+questObserver then bridge.questObserver:close()end if bridge.questHitScope then bridge.questHitScope:close()end end)bridge:add("quest.active","read",function()local frame,title,
+reason=panel()if not frame then return{visible=true,reason=reason}end if not frame.Visible then return{visible=false}end local found for _,quest in ipairs(Catalog.all(bridge.
+catalog))do if Catalog.progress(title.Text,quest)~=nil then if found then return{visible=true,reason="Title khớp nhiều quest; chưa chọn được nhiệm vụ duy nhất"}end found=quest.id
+end end return{visible=true,id=found,reason=not found and"Nhiệm vụ hiện tại không khớp catalog/title được hỗ trợ"or nil}end,0.5)function bridge:watchQuestHit(ctx,model,human)
+observe()local frame,title=panel()if not frame or not frame.Visible then return end for id,run in pairs(self.questRuns)do local quest=Catalog.findAny(self.catalog,id)if quest and
+World.enemyName(model.Name)==quest.target and Catalog.progress(title.Text,quest)==quest.count-1 then if self.questHitScope then self.questHitScope:close()end local hitScope=Scope.
+new()self.questHitScope=hitScope local started,baseline=app.runtime.now(),World.value(world.data,"Beli")local function healthChanged()if ctx.cancelled or self.questRuns[id]~=run
+or human.Health>0 or app.runtime.now()-started>4 then return end local currentFrame,currentTitle=panel()if not currentFrame or(currentFrame.Visible and Catalog.progress(
+currentTitle.Text,quest)==nil)then return end run.finalDefeat,run.finalBeli,run.finalAt=true,baseline,app.runtime.now()hitScope:close()end hitScope:connect(human:
+GetPropertyChangedSignal("Health"),healthChanged)end end end bridge:add("quest.inspect","read",function(payload)local quest=Catalog.findAny(bridge.catalog,payload.id)assert(quest,"Nhiệm vụ không thuộc catalog của phiên chơi"
+)local frame,title,reason=panel()if not frame then return{eligible=false,active=false,reason=reason,questId=quest.id}end if bridge.questFrame~=frame then bridge:bindQuestObserver(
+)end observe()local progress,total=Catalog.progress(title.Text,quest)local run=bridge.questRuns[quest.id]local active=frame.Visible and progress~=nil if active and(not run or run.
+rewardConfirmed)then generation+=1 run={seen=true,progress=progress,generation=generation,baselineBeli=World.value(world.data,"Beli")}bridge.questRuns[quest.id]=run end if active
+then observe()end local beli=World.value(world.data,"Beli")local witnessed=run and run.finalDefeat and app.runtime.now()-run.finalAt<=6 local baseline=witnessed and run.finalBeli
+or(run and run.baselineBeli)local reward=run and(run.fullProgress or witnessed)and run.disappeared and not frame.Visible and World.number(beli)and World.number(baseline)and World.
+number(quest.rewardBeli)and quest.rewardBeli>0 and beli>=baseline+quest.rewardBeli if reward then run.rewardConfirmed=true end reward=run and run.rewardConfirmed==true local
+uncertain=run and run.seen and not frame.Visible and not reward local level=world:snapshot().level local levelReady=active or(World.number(level)and level>=quest.minLevel)return{
+eligible=not uncertain and levelReady,active=active,questId=quest.id,activeQuestId=frame.Visible and(active and quest.id or"other-visible-quest")or nil,completed=reward==true,
+rewardClaimed=reward==true,claimRequired=false,progress=progress or(run and run.progress),total=total or quest.count,revision=run and run.generation or 0,reason=uncertain and"Quest đã ẩn nhưng chưa đủ bằng chứng tiến độ + thưởng; dừng để đối soát"
 or(not levelReady and"Chưa đủ cấp cho nhiệm vụ này"or nil)}end,0.4)bridge:add("quest.approach","write",function(payload,ctx)local quest=assert(Catalog.findAny(bridge.catalog,
 payload.id),"Quest không thuộc phiên này")local _,root=world:character()if not root then return{inRange=false,reason="Chờ hồi sinh"}end if(root.Position-quest.position).Magnitude
 <=8 then return{inRange=true}end local ok,why,progressed=app.movement:go(ctx,quest.position,8)return{inRange=ok,reason=why,progressed=progressed==true}end,1,12)bridge:add("quest.accept"
@@ -727,7 +734,7 @@ then humanoid:MoveTo(waypoint.Position);refresh=self.now()end ctx:sleep(0.1)end 
 gui}function handle:destroy()for _,connection in ipairs(connections)do connection:Disconnect()end table.clear(connections)gui:Destroy()end local function make(class,props)local
 instance=Instance.new(class)instance.Parent=gui for key,value in pairs(props)do instance[key]=value end return instance end local ok,reason=pcall(function()gui.Name,gui.
 ResetOnSpawn,gui.DisplayOrder="BF_Toolkit_BootError",false,10000 local panel=make("Frame",{Size=UDim2.fromScale(0.94,0.72),Position=UDim2.fromScale(0.03,0.14),BackgroundColor3=
-Color3.fromRGB(20,25,35),BorderSizePixel=0})local title=make("TextLabel",{Size=UDim2.new(1,-16,0,36),Position=UDim2.fromOffset(8,4),BackgroundTransparency=1,Text="BF 0.5.1 | LOI KHOI DONG"
+Color3.fromRGB(20,25,35),BorderSizePixel=0})local title=make("TextLabel",{Size=UDim2.new(1,-16,0,36),Position=UDim2.fromOffset(8,4),BackgroundTransparency=1,Text="BF 0.5.2 | LOI KHOI DONG"
 ,TextSize=16,TextColor3=Color3.fromRGB(255,150,140),TextWrapped=true})title.Parent=panel local box=make("TextBox",{Position=UDim2.fromOffset(8,44),Size=UDim2.new(1,-16,1,-96),
 BackgroundColor3=Color3.fromRGB(30,36,48),TextColor3=Color3.fromRGB(245,245,245),Text=string.sub(message,1,12000),TextSize=13,TextWrapped=true,MultiLine=true,ClearTextOnFocus=
 false,TextEditable=false,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top})box.Parent=panel local copy=make("TextButton",{Position=UDim2.new(0,8,1,-
@@ -751,7 +758,7 @@ function()return player:FindFirstChildOfClass("PlayerGui")end)return{player=play
 stage,target=job.target,progress=job.progress,reason=job.reason}end local native=app.live local world=native and native.world local tools={}local containers={}if app.player.
 Character then table.insert(containers,app.player.Character)end local backpack=app.player:FindFirstChildOfClass("Backpack")if backpack then table.insert(containers,backpack)end
 for _,parent in ipairs(containers)do for _,child in ipairs(parent:GetChildren())do if child:IsA("Tool")then table.insert(tools,{name=child.Name,class=child.ClassName})end end end
-return{schema=1,toolkit="0.5.1-source-backed-beta",placeId=game.PlaceId,placeVersion=game.PlaceVersion,connection=app.live and app.live.connection or app.connectionError,
+return{schema=1,toolkit="0.5.2-source-backed-beta",placeId=game.PlaceId,placeVersion=game.PlaceVersion,connection=app.live and app.live.connection or app.connectionError,
 runtimeQuestCount=#(app.adapter.catalog.quests or{}),bossQuestCount=#(app.adapter.catalog.bossQuests or{}),materialCount=#(app.adapter.catalog.materials or{}),raidObservation=
 native and native.raidReport,eventObservation=native and native.eventReport,seaUnlockObservation=native and native.seaUnlockReport,combatObservation=native and native.combatReport
 ,npcSchema=native and native.npcSchema,world=world and{ready=world.ready,enemyRoot=world.enemyRoot~=nil,remote=world.remote~=nil,enemies=#world.enemies,reason=world.reason},
@@ -793,85 +800,87 @@ return false,"JSON không hợp lệ"end return self.config:import(parsed)end fu
 end local ok,err=pcall(function()self.env.writefile(FILE,self:encode())end)return ok,ok and"Đã lưu cấu hình (không lưu quyền chi tiêu/tác vụ bật)"or tostring(err)end function
 Storage:load()if type(self.env.readfile)~="function"then return false,"Không hỗ trợ readfile; dùng Nhập JSON"end local ok,data=pcall(self.env.readfile,FILE)if not ok then return
 false,"Không đọc được cấu hình: "..tostring(data)end return self:decode(data)end return Storage end __modules["quests/QuestSelector"]=function()local QuestSelector={}function
-QuestSelector.choose(catalog,sea,level)local best for _,quest in ipairs(catalog or{})do if type(quest.id)=="string"and type(quest.minLevel)=="number"and type(quest.maxLevel)=="number"
-and quest.sea==sea and level>=quest.minLevel and level<=quest.maxLevel and type(quest.evidence)=="string"and#quest.evidence>=8 then if not best or quest.minLevel>best.minLevel or(
-quest.minLevel==best.minLevel and quest.id<best.id)then best=quest end end end return best end return QuestSelector end __modules["ui/Controls"]=function()local Theme=__require("ui/Theme"
-)local Scope=__require("core/Scope")local Controls={}Controls.__index=Controls Controls.colors=Theme.colors function Controls.make(class,props,parent)local object=Instance.new(
-class)local ok,reason=pcall(function()for key,value in pairs(props or{})do object[key]=value end object.Parent=parent end)if not ok then object:Destroy();error("UI "..class..": "
-..tostring(reason),2)end return object end function Controls.round(object,radius)Controls.make("UICorner",{CornerRadius=UDim.new(0,radius or 8)},object)end function Controls.new(
-parent,scope,input,search,refresh)return setmetatable({parent=parent,scope=scope,input=input,search=string.lower(search or""),refresh=refresh,order=0,matches=0},Controls)end
-function Controls:row(title,height)if self.search~=""and not string.find(string.lower(title),self.search,1,true)then return nil end self.order+=1 self.matches+=1 local row=
-Controls.make("Frame",{Name="Control",BackgroundColor3=Controls.colors.card,BorderSizePixel=0,Size=UDim2.new(1,-4,0,height or 52),LayoutOrder=self.order},self.parent)Controls.
-round(row,5)Controls.make("UIStroke",{Color=Controls.colors.border,Thickness=1,Transparency=0.55},row)return row end function Controls:label(text,tone)local row=self:row(text,0)if
-not row then return end row.BackgroundTransparency=1 local stroke=row:FindFirstChildOfClass("UIStroke");if stroke then stroke.Transparency=1 end row.AutomaticSize=Enum.
-AutomaticSize.Y Controls.make("UIPadding",{PaddingTop=UDim.new(0,10),PaddingBottom=UDim.new(0,10),PaddingLeft=UDim.new(0,12),PaddingRight=UDim.new(0,12)},row)return Controls.make("TextLabel"
-,{BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,Text=text,TextWrapped=true,TextSize=12,Font=Enum.Font.Gotham,TextColor3=tone or Controls.
-colors.muted,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},row)end function Controls:button(text,action,danger)local row=self:row(text,48)if not
-row then return end Controls.make("Frame",{Position=UDim2.fromOffset(0,12),Size=UDim2.new(0,2,1,-24),BackgroundColor3=danger and Controls.colors.red or Controls.colors.cyan,
-BorderSizePixel=0},row)local button=Controls.make("TextButton",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text=text,TextSize=12,Font=Enum.Font.GothamMedium,TextWrapped=
-true,TextXAlignment=Enum.TextXAlignment.Left,TextColor3=danger and Controls.colors.red or Controls.colors.accent},row)Controls.make("UIPadding",{PaddingLeft=UDim.new(0,14),
-PaddingRight=UDim.new(0,30)},button)Controls.make("TextLabel",{Position=UDim2.new(1,-26,0,0),Size=UDim2.new(0,22,1,0),BackgroundTransparency=1,Text=">",TextSize=16,Font=Enum.Font.
-Code,TextColor3=Controls.colors.muted},row)self.scope:connect(button.Activated,action)end function Controls:toggle(title,getter,setter)local row=self:row(title,62)if not row then
-return end Controls.make("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(12,0),Size=UDim2.new(1,-94,1,0),Text=title,TextWrapped=true,TextSize=13,Font=Enum.Font.
-GothamMedium,TextColor3=Controls.colors.text,TextXAlignment=Enum.TextXAlignment.Left},row)local button=Controls.make("TextButton",{AnchorPoint=Vector2.new(1,0.5),Position=UDim2.
-new(1,-8,0.5,0),Size=UDim2.fromOffset(68,40),BorderSizePixel=0,TextSize=11,Font=Enum.Font.GothamBold},row)Controls.round(button,6)local knob=Controls.make("Frame",{Size=UDim2.
-fromOffset(5,22),Position=UDim2.fromOffset(7,9),BackgroundColor3=Controls.colors.muted,BorderSizePixel=0},button)local function update()local value=getter()button.Text=value and"BẬT"
-or"TẮT"button.BackgroundColor3=value and Controls.colors.accent or Controls.colors.raised button.TextColor3=value and Controls.colors.bg or Controls.colors.muted knob.Position=
-UDim2.fromOffset(value and 56 or 7,9)knob.BackgroundColor3=value and Controls.colors.bg or Controls.colors.muted end update()table.insert(self.refresh,update)self.scope:connect(
-button.Activated,function()setter(not getter());update()end)end function Controls:dropdown(title,getter,options,setter)local row=self:row(title,78)if not row then return end
-Controls.make("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(12,5),Size=UDim2.new(1,-24,0,24),Text=title,TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd,Font=
-Enum.Font.GothamMedium,TextColor3=Controls.colors.text,TextXAlignment=Enum.TextXAlignment.Left},row)local selectButton=Controls.make("TextButton",{Position=UDim2.fromOffset(10,32)
-,Size=UDim2.new(1,-20,0,38),BackgroundColor3=Controls.colors.panel,BorderSizePixel=0,TextSize=13,Font=Enum.Font.Gotham,TextColor3=Controls.colors.accent,TextTruncate=Enum.
-TextTruncate.AtEnd},row)Controls.round(selectButton)local choices=type(options)=="function"and options()or options local choiceScope=Scope.new()self.scope:add(function()
-choiceScope:close()end)local expanded=false local list=Controls.make("ScrollingFrame",{Position=UDim2.fromOffset(10,76),Size=UDim2.new(1,-20,0,0),Visible=false,
-BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},row)Controls.make("UIListLayout",{Padding=UDim.new(
-0,3),SortOrder=Enum.SortOrder.LayoutOrder},list)local function update()local label=getter()for _,option in ipairs(choices)do local value=type(option)=="table"and option.value or
-option if value==getter()then label=type(option)=="table"and option.label or option end end selectButton.Text=(#choices==0 and"Chưa có mục nào trong dữ liệu hiện tại"or(label==""
-and"Chọn…"or tostring(label))).."  ▾"end local function collapse()expanded=false list.Visible=false row.Size=UDim2.new(1,-4,0,78)end local function rebuild()choiceScope:close()
-choiceScope=Scope.new()list:ClearAllChildren()Controls.make("UIListLayout",{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},list)choices=type(options)=="function"and
-options()or options for i,option in ipairs(choices)do local value=type(option)=="table"and option.value or option local label=type(option)=="table"and option.label or option local
-choice=Controls.make("TextButton",{Size=UDim2.new(1,-4,0,44),Text=tostring(label),TextSize=13,Font=Enum.Font.Gotham,TextColor3=Controls.colors.text,BackgroundColor3=Controls.
-colors.panel,BorderSizePixel=0,LayoutOrder=i},list)Controls.round(choice,5)choiceScope:connect(choice.Activated,function()setter(value);update();collapse()end)end end self.scope:
-connect(selectButton.Activated,function()if expanded then collapse();return end rebuild();update()if#choices==0 then return end expanded=true local height=math.min(#choices*48,192
-)row.Size=UDim2.new(1,-4,0,82+height)list.Size,list.Visible=UDim2.new(1,-20,0,height),true end)update()table.insert(self.refresh,update)end function Controls:liveLabel(title,
-getter,tone)local label=self:label(title,tone)if not label then return end local function update()label.Text=getter()end update();table.insert(self.refresh,update)end function
-Controls:section(title,subtitle)local row=self:row(title.." "..(subtitle or""),subtitle and 64 or 38)if not row then return end row.BackgroundTransparency=1 local stroke=row:
-FindFirstChildOfClass("UIStroke");if stroke then stroke.Transparency=1 end Controls.make("Frame",{Position=UDim2.fromOffset(0,6),Size=UDim2.fromOffset(3,18),BackgroundColor3=
-Controls.colors.violet,BorderSizePixel=0},row)Controls.make("TextLabel",{Position=UDim2.fromOffset(12,0),Size=UDim2.new(1,-14,0,30),BackgroundTransparency=1,Text=title,TextColor3=
-Controls.colors.text,TextSize=17,Font=Enum.Font.GothamBold,TextXAlignment=Enum.TextXAlignment.Left},row)if subtitle then Controls.make("TextLabel",{Position=UDim2.fromOffset(2,32)
-,Size=UDim2.new(1,-4,0,28),BackgroundTransparency=1,Text=subtitle,TextColor3=Controls.colors.muted,TextSize=11,Font=Enum.Font.Gotham,TextWrapped=true,TextXAlignment=Enum.
-TextXAlignment.Left},row)end end function Controls:metrics(title,items)local row=self:row(title,82)if not row then return end row.BackgroundTransparency=1 local stroke=row:
-FindFirstChildOfClass("UIStroke");if stroke then stroke.Transparency=1 end for i,item in ipairs(items)do local cell=Controls.make("Frame",{Position=UDim2.new((i-1)/#items,0,0,0),
-Size=UDim2.new(1/#items,-6,1,0),BackgroundColor3=Controls.colors.panel,BorderSizePixel=0},row)Controls.round(cell,4)Controls.make("UIStroke",{Color=Controls.colors.border,
-Thickness=1},cell)Controls.make("Frame",{Size=UDim2.new(0.25,0,0,2),BackgroundColor3=item.color or Controls.colors.cyan,BorderSizePixel=0},cell)Controls.make("TextLabel",{Position
-=UDim2.fromOffset(10,10),Size=UDim2.new(1,-20,0,20),Text=item.label,BackgroundTransparency=1,TextColor3=Controls.colors.muted,TextSize=10,Font=Enum.Font.GothamMedium,
-TextXAlignment=Enum.TextXAlignment.Left},cell)local value=Controls.make("TextLabel",{Position=UDim2.fromOffset(10,34),Size=UDim2.new(1,-20,0,32),BackgroundTransparency=1,
-TextColor3=item.color or Controls.colors.cyan,TextSize=22,Font=Enum.Font.Code,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},cell)local function
-update()value.Text=tostring(item.value())end update();table.insert(self.refresh,update)end end function Controls:slider(title,getter,setter,minimum,maximum,step)local row=self:row(
-title,82)if not row then return end local label=Controls.make("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(12,4),Size=UDim2.new(1,-24,0,28),TextSize=13,Font=
-Enum.Font.GothamMedium,TextColor3=Controls.colors.text,TextXAlignment=Enum.TextXAlignment.Left},row)local hit=Controls.make("TextButton",{Position=UDim2.fromOffset(18,32),Size=
-UDim2.new(1,-36,0,44),Text="",BackgroundTransparency=1,AutoButtonColor=false},row)local track=Controls.make("Frame",{Size=UDim2.new(1,0,0,6),Position=UDim2.new(0,0,0.5,-3),
-BackgroundColor3=Controls.colors.panel,BorderSizePixel=0},hit)Controls.round(track,3)local fill=Controls.make("Frame",{Size=UDim2.new(),BackgroundColor3=Controls.colors.accent,
-BorderSizePixel=0},track)Controls.round(fill,3)local thumb=Controls.make("Frame",{Size=UDim2.fromOffset(20,20),AnchorPoint=Vector2.new(0.5,0.5),BackgroundColor3=Controls.colors.
-accent,BorderSizePixel=0},track)Controls.round(thumb,10)local function update()local value=getter()local ratio=math.clamp((value-minimum)/(maximum-minimum),0,1)label.Text=title.."  ·  "
-..string.format(step<1 and"%.1f"or"%.0f",value)fill.Size=UDim2.new(ratio,0,1,0)thumb.Position=UDim2.fromScale(ratio,0.5)end local active,mouse=nil,false local pending local
-function move(position)local ratio=math.clamp((position.X-track.AbsolutePosition.X)/math.max(1,track.AbsoluteSize.X),0,1)pending=math.clamp(minimum+math.floor(((maximum-minimum)*
-ratio)/step+0.5)*step,minimum,maximum)label.Text=title.."  ·  "..string.format(step<1 and"%.1f"or"%.0f",pending)fill.Size=UDim2.new(ratio,0,1,0)thumb.Position=UDim2.fromScale(
-ratio,0.5)end self.scope:connect(hit.InputBegan,function(input)if input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then active
-,mouse=input,input.UserInputType==Enum.UserInputType.MouseButton1 move(input.Position)end end)self.scope:connect(self.input.InputChanged,function(input)if active and(input==active
-or(mouse and input.UserInputType==Enum.UserInputType.MouseMovement))then move(input.Position)end end)self.scope:connect(self.input.InputEnded,function(input)if active and(input==
-active or(mouse and input.UserInputType==Enum.UserInputType.MouseButton1))then active=nil if pending~=nil then setter(pending);pending=nil end update()end end)update()table.insert(
-self.refresh,function()if not active then update()end end)end function Controls:inputBox(title,text,callback,multiline)local row=self:row(title,multiline and 160 or 84)if not row
-then return nil end Controls.make("TextLabel",{Position=UDim2.fromOffset(10,4),Size=UDim2.new(1,-20,0,24),Text=title,TextSize=13,Font=Enum.Font.Gotham,TextColor3=Controls.colors.
-text,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1},row)local box=Controls.make("TextBox",{Position=UDim2.fromOffset(10,32),Size=UDim2.new(1,-20,1,-40),Text=
-text or"",TextSize=12,Font=Enum.Font.Code,TextColor3=Controls.colors.text,BackgroundColor3=Controls.colors.panel,BorderSizePixel=0,ClearTextOnFocus=false,MultiLine=multiline or
-false,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=multiline and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center},row)Controls.round(box,6)if
-callback then self.scope:connect(box.FocusLost,function()callback(box.Text)end)end return box end return Controls end __modules["ui/EvidencePage"]=function()local EvidencePage={}
-function EvidencePage.mount(app,ui)local pathText=""local function show(title,value)local text=app.http:JSONEncode(value)ui:showText(title,#text<=65536 and text or string.sub(text
-,1,65536).."\n[Hiển thị giới hạn 64 KiB; clipboard/file giữ JSON đầy đủ]")if app.capabilities.clipboard then local ok,err=pcall(app.env.setclipboard,text)ui:notify(ok and"Đã sao chép đầy đủ JSON dữ liệu"
-or"Không copy được: "..tostring(err))end end local function capture(label)local options={}if pathText~=""then local ok,path=pcall(function()return app.http:JSONDecode(pathText)end
-)if not ok or type(path)~="table"then ui:notify("Đường dẫn phải là mảng JSON hợp lệ");return end options.path=path end local ok,reason=app:beginCapture(label,options)ui:notify(ok
-and"Đã xếp hàng chụp "..label.."; có thể hủy bằng Dừng tất cả"or reason)end ui:addPage("capture","Dữ liệu",function(c)c:label("Dữ liệu • Chụp trước/sau một thao tác thủ công, chỉ đọc đối tượng. Không gọi remote, require module game hoặc chạy script từ GitHub."
+QuestSelector.choose(catalog,sea,level,position)local best,bestDistance=nil,math.huge for _,quest in ipairs(catalog or{})do if type(quest.id)=="string"and type(quest.minLevel)=="number"
+and type(quest.maxLevel)=="number"and quest.sea==sea and level>=quest.minLevel and level<=quest.maxLevel and type(quest.evidence)=="string"and#quest.evidence>=8 then local
+distance=math.huge local originType,destinationType=typeof(position),typeof(quest.position)if originType=="Vector3"and destinationType=="Vector3"then distance=(quest.position-
+position).Magnitude end if not best or quest.minLevel>best.minLevel or(quest.minLevel==best.minLevel and(distance<bestDistance or(distance==bestDistance and quest.id<best.id)))
+then best,bestDistance=quest,distance end end end return best end return QuestSelector end __modules["ui/Controls"]=function()local Theme=__require("ui/Theme")local Scope=
+__require("core/Scope")local Controls={}Controls.__index=Controls Controls.colors=Theme.colors function Controls.make(class,props,parent)local object=Instance.new(class)local ok,
+reason=pcall(function()for key,value in pairs(props or{})do object[key]=value end object.Parent=parent end)if not ok then object:Destroy();error("UI "..class..": "..tostring(
+reason),2)end return object end function Controls.round(object,radius)Controls.make("UICorner",{CornerRadius=UDim.new(0,radius or 8)},object)end function Controls.new(parent,scope
+,input,search,refresh)return setmetatable({parent=parent,scope=scope,input=input,search=string.lower(search or""),refresh=refresh,order=0,matches=0},Controls)end function Controls
+:row(title,height)if self.search~=""and not string.find(string.lower(title),self.search,1,true)then return nil end self.order+=1 self.matches+=1 local row=Controls.make("Frame",{
+Name="Control",BackgroundColor3=Controls.colors.card,BorderSizePixel=0,Size=UDim2.new(1,-4,0,height or 52),LayoutOrder=self.order},self.parent)Controls.round(row,5)Controls.make("UIStroke"
+,{Color=Controls.colors.border,Thickness=1,Transparency=0.55},row)return row end function Controls:label(text,tone)local row=self:row(text,0)if not row then return end row.
+BackgroundTransparency=1 local stroke=row:FindFirstChildOfClass("UIStroke");if stroke then stroke.Transparency=1 end row.AutomaticSize=Enum.AutomaticSize.Y Controls.make("UIPadding"
+,{PaddingTop=UDim.new(0,10),PaddingBottom=UDim.new(0,10),PaddingLeft=UDim.new(0,12),PaddingRight=UDim.new(0,12)},row)return Controls.make("TextLabel",{BackgroundTransparency=1,
+Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,Text=text,TextWrapped=true,TextSize=12,Font=Enum.Font.Gotham,TextColor3=tone or Controls.colors.muted,TextXAlignment=
+Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},row)end function Controls:button(text,action,danger)local row=self:row(text,48)if not row then return end Controls
+.make("Frame",{Position=UDim2.fromOffset(0,12),Size=UDim2.new(0,2,1,-24),BackgroundColor3=danger and Controls.colors.red or Controls.colors.cyan,BorderSizePixel=0},row)local
+button=Controls.make("TextButton",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text=text,TextSize=12,Font=Enum.Font.GothamMedium,TextWrapped=true,TextXAlignment=Enum.
+TextXAlignment.Left,TextColor3=danger and Controls.colors.red or Controls.colors.accent},row)Controls.make("UIPadding",{PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,30)},
+button)Controls.make("TextLabel",{Position=UDim2.new(1,-26,0,0),Size=UDim2.new(0,22,1,0),BackgroundTransparency=1,Text=">",TextSize=16,Font=Enum.Font.Code,TextColor3=Controls.
+colors.muted},row)self.scope:connect(button.Activated,action)end function Controls:toggle(title,getter,setter)local row=self:row(title,62)if not row then return end Controls.make("TextLabel"
+,{BackgroundTransparency=1,Position=UDim2.fromOffset(12,0),Size=UDim2.new(1,-94,1,0),Text=title,TextWrapped=true,TextSize=13,Font=Enum.Font.GothamMedium,TextColor3=Controls.colors
+.text,TextXAlignment=Enum.TextXAlignment.Left},row)local button=Controls.make("TextButton",{AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,-8,0.5,0),Size=UDim2.fromOffset(68,
+40),BorderSizePixel=0,TextSize=11,Font=Enum.Font.GothamBold},row)Controls.round(button,6)local knob=Controls.make("Frame",{Size=UDim2.fromOffset(5,22),Position=UDim2.fromOffset(7,
+9),BackgroundColor3=Controls.colors.muted,BorderSizePixel=0},button)local function update()local value=getter()button.Text=value and"BẬT"or"TẮT"button.BackgroundColor3=value and
+Controls.colors.accent or Controls.colors.raised button.TextColor3=value and Controls.colors.bg or Controls.colors.muted knob.Position=UDim2.fromOffset(value and 56 or 7,9)knob.
+BackgroundColor3=value and Controls.colors.bg or Controls.colors.muted end update()table.insert(self.refresh,update)self.scope:connect(button.Activated,function()setter(not getter(
+));update()end)end function Controls:dropdown(title,getter,options,setter)local row=self:row(title,78)if not row then return end Controls.make("TextLabel",{BackgroundTransparency=
+1,Position=UDim2.fromOffset(12,5),Size=UDim2.new(1,-24,0,24),Text=title,TextSize=12,TextTruncate=Enum.TextTruncate.AtEnd,Font=Enum.Font.GothamMedium,TextColor3=Controls.colors.
+text,TextXAlignment=Enum.TextXAlignment.Left},row)local selectButton=Controls.make("TextButton",{Position=UDim2.fromOffset(10,32),Size=UDim2.new(1,-20,0,38),BackgroundColor3=
+Controls.colors.panel,BorderSizePixel=0,TextSize=13,Font=Enum.Font.Gotham,TextColor3=Controls.colors.accent,TextTruncate=Enum.TextTruncate.AtEnd},row)Controls.round(selectButton)
+local choices=type(options)=="function"and options()or options local choiceScope=Scope.new()self.scope:add(function()choiceScope:close()end)local expanded=false local list=
+Controls.make("ScrollingFrame",{Position=UDim2.fromOffset(10,76),Size=UDim2.new(1,-20,0,0),Visible=false,BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,CanvasSize
+=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y},row)Controls.make("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},list)local function update()
+local label=getter()for _,option in ipairs(choices)do local value=type(option)=="table"and option.value or option if value==getter()then label=type(option)=="table"and option.
+label or option end end selectButton.Text=(#choices==0 and"Chưa có mục nào trong dữ liệu hiện tại"or(label==""and"Chọn…"or tostring(label))).."  ▾"end local function collapse()
+expanded=false list.Visible=false row.Size=UDim2.new(1,-4,0,78)end local function rebuild()choiceScope:close()choiceScope=Scope.new()list:ClearAllChildren()Controls.make("UIListLayout"
+,{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},list)choices=type(options)=="function"and options()or options for i,option in ipairs(choices)do local value=type(
+option)=="table"and option.value or option local label=type(option)=="table"and option.label or option local choice=Controls.make("TextButton",{Size=UDim2.new(1,-4,0,44),Text=
+tostring(label),TextSize=13,Font=Enum.Font.Gotham,TextColor3=Controls.colors.text,BackgroundColor3=Controls.colors.panel,BorderSizePixel=0,LayoutOrder=i},list)Controls.round(
+choice,5)choiceScope:connect(choice.Activated,function()setter(value);update();collapse()end)end end self.scope:connect(selectButton.Activated,function()if expanded then collapse(
+);return end rebuild();update()if#choices==0 then return end expanded=true local height=math.min(#choices*48,192)row.Size=UDim2.new(1,-4,0,82+height)list.Size,list.Visible=UDim2.
+new(1,-20,0,height),true end)update()table.insert(self.refresh,update)end function Controls:liveLabel(title,getter,tone)local label=self:label(title,tone)if not label then return
+end local function update()label.Text=getter()end update();table.insert(self.refresh,update)end function Controls:section(title,subtitle)local row=self:row(title.." "..(subtitle
+or""),subtitle and 64 or 38)if not row then return end row.BackgroundTransparency=1 local stroke=row:FindFirstChildOfClass("UIStroke");if stroke then stroke.Transparency=1 end
+Controls.make("Frame",{Position=UDim2.fromOffset(0,6),Size=UDim2.fromOffset(3,18),BackgroundColor3=Controls.colors.violet,BorderSizePixel=0},row)Controls.make("TextLabel",{
+Position=UDim2.fromOffset(12,0),Size=UDim2.new(1,-14,0,30),BackgroundTransparency=1,Text=title,TextColor3=Controls.colors.text,TextSize=17,Font=Enum.Font.GothamBold,TextXAlignment
+=Enum.TextXAlignment.Left},row)if subtitle then Controls.make("TextLabel",{Position=UDim2.fromOffset(2,32),Size=UDim2.new(1,-4,0,28),BackgroundTransparency=1,Text=subtitle,
+TextColor3=Controls.colors.muted,TextSize=11,Font=Enum.Font.Gotham,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left},row)end end function Controls:metrics(title,items)
+local row=self:row(title,82)if not row then return end row.BackgroundTransparency=1 local stroke=row:FindFirstChildOfClass("UIStroke");if stroke then stroke.Transparency=1 end for
+i,item in ipairs(items)do local cell=Controls.make("Frame",{Position=UDim2.new((i-1)/#items,0,0,0),Size=UDim2.new(1/#items,-6,1,0),BackgroundColor3=Controls.colors.panel,
+BorderSizePixel=0},row)Controls.round(cell,4)Controls.make("UIStroke",{Color=Controls.colors.border,Thickness=1},cell)Controls.make("Frame",{Size=UDim2.new(0.25,0,0,2),
+BackgroundColor3=item.color or Controls.colors.cyan,BorderSizePixel=0},cell)Controls.make("TextLabel",{Position=UDim2.fromOffset(10,10),Size=UDim2.new(1,-20,0,20),Text=item.label,
+BackgroundTransparency=1,TextColor3=Controls.colors.muted,TextSize=10,Font=Enum.Font.GothamMedium,TextXAlignment=Enum.TextXAlignment.Left},cell)local value=Controls.make("TextLabel"
+,{Position=UDim2.fromOffset(10,34),Size=UDim2.new(1,-20,0,32),BackgroundTransparency=1,TextColor3=item.color or Controls.colors.cyan,TextSize=22,Font=Enum.Font.Code,TextXAlignment
+=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},cell)local function update()value.Text=tostring(item.value())end update();table.insert(self.refresh,update)end end
+function Controls:slider(title,getter,setter,minimum,maximum,step)local row=self:row(title,82)if not row then return end local label=Controls.make("TextLabel",{
+BackgroundTransparency=1,Position=UDim2.fromOffset(12,4),Size=UDim2.new(1,-24,0,28),TextSize=13,Font=Enum.Font.GothamMedium,TextColor3=Controls.colors.text,TextXAlignment=Enum.
+TextXAlignment.Left},row)local hit=Controls.make("TextButton",{Position=UDim2.fromOffset(18,32),Size=UDim2.new(1,-36,0,44),Text="",BackgroundTransparency=1,AutoButtonColor=false},
+row)local track=Controls.make("Frame",{Size=UDim2.new(1,0,0,6),Position=UDim2.new(0,0,0.5,-3),BackgroundColor3=Controls.colors.panel,BorderSizePixel=0},hit)Controls.round(track,3)
+local fill=Controls.make("Frame",{Size=UDim2.new(),BackgroundColor3=Controls.colors.accent,BorderSizePixel=0},track)Controls.round(fill,3)local thumb=Controls.make("Frame",{Size=
+UDim2.fromOffset(20,20),AnchorPoint=Vector2.new(0.5,0.5),BackgroundColor3=Controls.colors.accent,BorderSizePixel=0},track)Controls.round(thumb,10)local function update()local
+value=getter()local ratio=math.clamp((value-minimum)/(maximum-minimum),0,1)label.Text=title.."  ·  "..string.format(step<1 and"%.1f"or"%.0f",value)fill.Size=UDim2.new(ratio,0,1,0)
+thumb.Position=UDim2.fromScale(ratio,0.5)end local active,mouse=nil,false local pending local function move(position)local ratio=math.clamp((position.X-track.AbsolutePosition.X)/
+math.max(1,track.AbsoluteSize.X),0,1)pending=math.clamp(minimum+math.floor(((maximum-minimum)*ratio)/step+0.5)*step,minimum,maximum)label.Text=title.."  ·  "..string.format(step<1
+and"%.1f"or"%.0f",pending)fill.Size=UDim2.new(ratio,0,1,0)thumb.Position=UDim2.fromScale(ratio,0.5)end self.scope:connect(hit.InputBegan,function(input)if input.UserInputType==
+Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1 then active,mouse=input,input.UserInputType==Enum.UserInputType.MouseButton1 move(input.Position)
+end end)self.scope:connect(self.input.InputChanged,function(input)if active and(input==active or(mouse and input.UserInputType==Enum.UserInputType.MouseMovement))then move(input.
+Position)end end)self.scope:connect(self.input.InputEnded,function(input)if active and(input==active or(mouse and input.UserInputType==Enum.UserInputType.MouseButton1))then active
+=nil if pending~=nil then setter(pending);pending=nil end update()end end)update()table.insert(self.refresh,function()if not active then update()end end)end function Controls:
+inputBox(title,text,callback,multiline)local row=self:row(title,multiline and 160 or 84)if not row then return nil end Controls.make("TextLabel",{Position=UDim2.fromOffset(10,4),
+Size=UDim2.new(1,-20,0,24),Text=title,TextSize=13,Font=Enum.Font.Gotham,TextColor3=Controls.colors.text,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1},row)local
+box=Controls.make("TextBox",{Position=UDim2.fromOffset(10,32),Size=UDim2.new(1,-20,1,-40),Text=text or"",TextSize=12,Font=Enum.Font.Code,TextColor3=Controls.colors.text,
+BackgroundColor3=Controls.colors.panel,BorderSizePixel=0,ClearTextOnFocus=false,MultiLine=multiline or false,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,
+TextYAlignment=multiline and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center},row)Controls.round(box,6)if callback then self.scope:connect(box.FocusLost,function()callback(
+box.Text)end)end return box end return Controls end __modules["ui/EvidencePage"]=function()local EvidencePage={}function EvidencePage.mount(app,ui)local pathText=""local function
+show(title,value)local text=app.http:JSONEncode(value)ui:showText(title,#text<=65536 and text or string.sub(text,1,65536).."\n[Hiển thị giới hạn 64 KiB; clipboard/file giữ JSON đầy đủ]"
+)if app.capabilities.clipboard then local ok,err=pcall(app.env.setclipboard,text)ui:notify(ok and"Đã sao chép đầy đủ JSON dữ liệu"or"Không copy được: "..tostring(err))end end
+local function capture(label)local options={}if pathText~=""then local ok,path=pcall(function()return app.http:JSONDecode(pathText)end)if not ok or type(path)~="table"then ui:
+notify("Đường dẫn phải là mảng JSON hợp lệ");return end options.path=path end local ok,reason=app:beginCapture(label,options)ui:notify(ok and"Đã xếp hàng chụp "..label.."; có thể hủy bằng Dừng tất cả"
+or reason)end ui:addPage("capture","Dữ liệu",function(c)c:label("Dữ liệu • Chụp trước/sau một thao tác thủ công, chỉ đọc đối tượng. Không gọi remote, require module game hoặc chạy script từ GitHub."
 )c:label("Dữ liệu • Để trống path sẽ dùng các đường dẫn có nguồn công khai và kiểm tra tồn tại. Đây là tham chiếu chưa kiểm thử trong game, không tự mở Auto Farm/V3.")c:inputBox("Dữ liệu • path JSON tùy chọn, ví dụ [\"LocalPlayer\",\"Data\"]"
 ,pathText,function(text)pathText=text end)c:button("Dữ liệu • chụp TRƯỚC thao tác",function()capture("before")end)c:button("Dữ liệu • chụp SAU thao tác",function()capture("after")
 end)c:button("Dữ liệu • so sánh trước / sau",function()local ok,result=pcall(function()return app.evidence:compare("before","after")end)if ok then show("Chênh lệch quan sát",
@@ -899,28 +908,30 @@ local function slider(c,key,title,step)local spec=Config.schema[key]c:slider(tit
 setConfig(key,value)end)end local function catalog(c,key,title,name)dropdown(c,key,title,function()if app.live and app.live.definition then app.live:refreshCatalog()end return app
 .adapter:options(name)end)end local function weaponOptions()local choices,seen={{value="",label="Tự chọn theo loại mastery"}},{}local containers={app.player.Character,app.player:
 FindFirstChildOfClass("Backpack")}for _,parent in pairs(containers)do for _,tool in ipairs(parent:GetChildren())do if tool:IsA("Tool")and not seen[tool.Name]then table.insert(
-choices,{value=tool.Name,label=tool.Name});seen[tool.Name]=true end end end return choices end local function feature(c,id,title)local job=app.scheduler.jobs[id]local supported,
-missing=app.adapter:check(job.definition.requires or{})if not supported then c:label("CHƯA KẾT NỐI • "..title,Theme.colors.amber)c:label(missing)return false end c:toggle(title,
-function()return app.scheduler.jobs[id].enabled end,function(enabled)if enabled then local ok,reason=app.scheduler:enable(id)if not ok then ui:notify(reason)end else app.scheduler
-:disable(id)end end)c:liveLabel("Trạng thái "..title,function()return(Theme.stateNames[job.state]or job.state).." • "..job.reason end)return true end local function export(title,
-data)local text=app.http:JSONEncode(data)ui:showText(title,text)if app.capabilities.clipboard then local ok=pcall(app.env.setclipboard,text)ui:notify(ok and"Đã sao chép JSON"or"Clipboard bị từ chối; JSON hiện trên màn hình"
-)end end ui:addPage("Overview","Tổng quan",function(c)c:section("Bảng điều khiển","SESSION / Dữ liệu nhân vật & điều phối tác vụ")local function state()return app.live and app.
-live.world:snapshot()or{}end c:metrics("Sea level chủng tộc",{{label="SEA HIỆN TẠI",value=function()return state().sea or"—"end},{label="CẤP ĐỘ",value=function()return state().
-level or"—"end},{label="RACE",value=function()return state().race or"—"end,color=Theme.colors.violet}})c:liveLabel("Tài nguyên HP Beli Fragments",function()local s=state()return"HP "
-..tostring(s.health or"?").."/"..tostring(s.maxHealth or"?").."    •    Beli "..tostring(s.beli or"?").."    •    Fragments "..tostring(s.fragments or"?")end,Theme.colors.text)c:
-button("Kết nối game / làm mới dữ liệu nhiệm vụ",function()app.scheduler:stopAll("Làm mới kết nối")local ok,reason=app.scheduler:enable("connect")if not ok then ui:notify(reason)
-end end)c:liveLabel("Kết nối dữ liệu",function()return app.live and app.live.connection or(app.connectionError or app.adapter.reason)end)c:section("Bắt đầu nhanh")c:button("Mở Auto Farm"
-,function()ui.selected="farm";ui.search.Text="";ui:render()end)c:button("Chọn vũ khí & mục tiêu PvE",function()ui.selected="combat";ui.search.Text="";ui:render()end)c:label("Bản beta "
-..Theme.version.." • Menu cũ đã được bạn xác nhận trên Delta iOS. Các thao tác game mới cần kiểm thử trực tiếp.")c:label(app.capabilities.inputMode.." • "..app.capabilities.
-executor)c:button("Chẩn đoán: xuất báo cáo chỉ đọc",function()export("Chẩn đoán",Diagnostics.report(app))end)c:button("Nhật ký tác vụ / lỗi gần nhất",function()export("40 sự kiện gần nhất"
-,app.scheduler.history)end)c:button("Làm mới danh sách Tool",function()ui:render();ui:notify("Đã đọc Tool của nhân vật")end)c:button("Dừng tất cả tác vụ",function()app.scheduler:
-stopAll();ui:notify("Đã dừng tất cả")end,true)end)EvidencePage.mount(app,ui)ui:addPage("farm","Farm",function(c)c:section("Auto Farm LV","Một chạm: đọc cấp thật, chọn vũ khí M1 và farm quest theo cấp hiện tại."
+choices,{value=tool.Name,label=tool.Name});seen[tool.Name]=true end end end return choices end local function feature(c,id,title,start)local job=app.scheduler.jobs[id]local
+supported,missing=app.adapter:check(job.definition.requires or{})if not supported then c:label("CHƯA KẾT NỐI • "..title,Theme.colors.amber)c:label(missing)return false end c:
+toggle(title,function()return app.scheduler.jobs[id].enabled end,function(enabled)if enabled then local ok,reason if start then ok,reason=start()else ok,reason=app.scheduler:
+enable(id)end if not ok then ui:notify(reason)end else app.scheduler:disable(id)end end)c:liveLabel("Trạng thái "..title,function()return(Theme.stateNames[job.state]or job.state)
+.." • "..job.reason end)return true end local function export(title,data)local text=app.http:JSONEncode(data)ui:showText(title,text)if app.capabilities.clipboard then local ok=
+pcall(app.env.setclipboard,text)ui:notify(ok and"Đã sao chép JSON"or"Clipboard bị từ chối; JSON hiện trên màn hình")end end ui:addPage("Overview","Tổng quan",function(c)c:section("Bảng điều khiển"
+,"SESSION / Dữ liệu nhân vật & điều phối tác vụ")local function state()return app.live and app.live.world:snapshot()or{}end c:metrics("Sea level chủng tộc",{{label="SEA HIỆN TẠI",
+value=function()return state().sea or"—"end},{label="CẤP ĐỘ",value=function()return state().level or"—"end},{label="RACE",value=function()return state().race or"—"end,color=Theme.
+colors.violet}})c:liveLabel("Tài nguyên HP Beli Fragments",function()local s=state()return"HP "..tostring(s.health or"?").."/"..tostring(s.maxHealth or"?").."    •    Beli "..
+tostring(s.beli or"?").."    •    Fragments "..tostring(s.fragments or"?")end,Theme.colors.text)c:button("Kết nối game / làm mới dữ liệu nhiệm vụ",function()app.scheduler:stopAll("Làm mới kết nối"
+)local ok,reason=app.scheduler:enable("connect")if not ok then ui:notify(reason)end end)c:liveLabel("Kết nối dữ liệu",function()return app.live and app.live.connection or(app.
+connectionError or app.adapter.reason)end)c:section("Bắt đầu nhanh")c:button("Mở Auto Farm",function()ui.selected="farm";ui.search.Text="";ui:render()end)c:button("Chọn vũ khí & mục tiêu PvE"
+,function()ui.selected="combat";ui.search.Text="";ui:render()end)c:label("Bản beta "..Theme.version.." • Menu cũ đã được bạn xác nhận trên Delta iOS. Các thao tác game mới cần kiểm thử trực tiếp."
+)c:label(app.capabilities.inputMode.." • "..app.capabilities.executor)c:button("Chẩn đoán: xuất báo cáo chỉ đọc",function()export("Chẩn đoán",Diagnostics.report(app))end)c:button("Nhật ký tác vụ / lỗi gần nhất"
+,function()export("40 sự kiện gần nhất",app.scheduler.history)end)c:button("Làm mới danh sách Tool",function()ui:render();ui:notify("Đã đọc Tool của nhân vật")end)c:button("Dừng tất cả tác vụ"
+,function()app.scheduler:stopAll();ui:notify("Đã dừng tất cả")end,true)end)EvidencePage.mount(app,ui)ui:addPage("farm","Farm",function(c)c:section("Auto Farm LV","Một chạm: đọc cấp thật, chọn vũ khí M1 và farm quest theo cấp hiện tại."
 )c:button("AUTO FARM LV • bắt đầu theo cấp hiện tại",function()local _,reason=LevelFarm.start(app);ui:notify(reason)end)c:liveLabel("Auto Farm LV cấp và quest",function()local
-state=app.live and app.live.world:snapshot()or{}local selected=state.level and QuestSelector.choose(app.adapter.catalog.quests,state.sea,state.level)return"LV "..tostring(state.
-level or"?").." • "..(selected and(selected.label.." / "..selected.id)or"Chờ dữ liệu quest")end)setting(c,"farm.unlockSeas","Theo chuỗi mở Sea khi đủ cấp (có bước thủ công)")c:
-button("Chạy riêng chuỗi nhiệm vụ mở Sea",function()local _,reason=LevelFarm.start(app,"seaUnlock");ui:notify(reason)end)c:label("Sea 2: Key → cửa → Ice Admiral → chuyển Sea. Sea 3: Bartilo → quyền gặp Don Swan → rip_indra → chuyển Sea. Puzzle Bartilo và nộp fruit cho Trevor cần làm thủ công. Sau teleport cần chạy lại loader."
-)feature(c,"farm","Bật Auto Farm")dropdown(c,"combat.weapon","Vũ khí dùng để farm",weaponOptions)dropdown(c,"travel.mode","Di chuyển đến NPC / mục tiêu")dropdown(c,"farm.sea","Auto Farm • Sea"
-)c:liveLabel("Catalog Auto Farm",function()return tostring(#(app.adapter.catalog.quests or{})).." nhiệm vụ có vị trí NPC trong phiên này."end)c:label("Tự chờ dữ liệu tải và tiếp tục quest đang nhận nếu nhận diện được. Auto input thử Tool trước; nếu không giảm HP và có VirtualUser, menu thu nhỏ để thử input. Mở lại menu sẽ chặn input đó."
+state=app.live and app.live.world:snapshot()or{}local selected=state.level and QuestSelector.choose(app.adapter.catalog.quests,state.sea,state.level,state.position)return"LV "..
+tostring(state.level or"?").." • "..(selected and(selected.label.." / "..selected.id)or"Chờ dữ liệu quest")end)setting(c,"farm.unlockSeas","Theo chuỗi mở Sea khi đủ cấp (có bước thủ công)"
+)c:button("Chạy riêng chuỗi nhiệm vụ mở Sea",function()local _,reason=LevelFarm.start(app,"seaUnlock");ui:notify(reason)end)c:label("Sea 2: Key → cửa → Ice Admiral → chuyển Sea. Sea 3: Bartilo → quyền gặp Don Swan → rip_indra → chuyển Sea. Puzzle Bartilo và nộp fruit cho Trevor cần làm thủ công. Sau teleport cần chạy lại loader."
+)feature(c,"farm","Bật Auto Farm",function()if app.config:get("farm.quickStart")and app.live and app.live.definition then return LevelFarm.start(app)end return app.scheduler:
+enable("farm")end)setting(c,"farm.quickStart","Tự chuẩn bị khi bật Farm • tắt để dùng cấu hình riêng")dropdown(c,"combat.weapon","Vũ khí dùng để farm",weaponOptions)dropdown(c,"travel.mode"
+,"Di chuyển đến NPC / mục tiêu")dropdown(c,"farm.sea","Auto Farm • Sea")c:liveLabel("Catalog Auto Farm",function()return tostring(#(app.adapter.catalog.quests or{})).." nhiệm vụ có vị trí NPC trong phiên này."
+end)c:label("Tự chờ dữ liệu tải và tiếp tục quest đang nhận nếu nhận diện được. Auto input thử Tool trước; nếu không giảm HP và có VirtualUser, menu thu nhỏ để thử input. Mở lại menu sẽ chặn input đó."
 )c:button("Chẩn đoán Auto Farm",function()export("Auto Farm / dữ liệu và trạng thái",Diagnostics.report(app))end)c:label("Không tự bỏ nhiệm vụ đang có. Bộ đọc hiện nhận title có tên NPC và tiến độ x/y; giao diện quest khác cấu trúc/ngôn ngữ sẽ cần đối chiếu."
 )end)ui:addPage("combat","Combat",function(c)c:section("Combat PvE","Trang bị • tiếp cận • kích hoạt Tool • kiểm tra HP.")feature(c,"combat","Combat PvE • tự đánh mục tiêu")local
 tools={}local backpack=app.player:FindFirstChildOfClass("Backpack")local containers={}if app.player.Character then table.insert(containers,app.player.Character)end if backpack
@@ -974,7 +985,7 @@ http:JSONDecode(inspectPath))end)if ok then export("Đối tượng chỉ đọc
 function()export("Chẩn đoán",Diagnostics.report(app))end)c:button("Settings • đóng và giải phóng toàn bộ menu",function()app:destroy()end,true)end)ui:render()end return Pages end
 __modules["ui/Theme"]=function()local Theme={}Theme.colors={bg=Color3.fromRGB(7,12,18),panel=Color3.fromRGB(11,20,29),card=Color3.fromRGB(15,25,35),raised=Color3.fromRGB(20,42,53)
 ,border=Color3.fromRGB(37,67,80),text=Color3.fromRGB(225,243,248),muted=Color3.fromRGB(142,169,184),accent=Color3.fromRGB(65,232,235),cyan=Color3.fromRGB(65,232,235),violet=Color3
-.fromRGB(166,131,255),green=Color3.fromRGB(74,224,166),amber=Color3.fromRGB(255,197,102),red=Color3.fromRGB(255,104,133),}Theme.version="0.5.1"Theme.brand="ALL CHEAT"Theme.
+.fromRGB(166,131,255),green=Color3.fromRGB(74,224,166),amber=Color3.fromRGB(255,197,102),red=Color3.fromRGB(255,104,133),}Theme.version="0.5.2"Theme.brand="ALL CHEAT"Theme.
 stateNames={idle="Sẵn sàng",starting="Đang bắt đầu",running="Đang chạy",waiting="Đang chờ",completed="Hoàn thành lượt",error="Cần xử lý",cancelled="Đã dừng"}Theme.icons={Overview="AC"
 ,evidence="DB",farm="AF",combat="PVE",boss="BS",materials="MT",race="V3",raid="RD",events="SEA",fruit="FR",stats="ST",travel="GO",Settings="CFG"}return Theme end __modules["ui/Window"
 ]=function()local Scope=__require("core/Scope")local Controls=__require("ui/Controls")local Theme=__require("ui/Theme")local Layout=__require("ui/Layout")local Hud=__require("ui/Hud"
@@ -1069,4 +1080,4 @@ Window end
 -- BF_TOOLKIT_ENTRYPOINT
 local __bf_ok,__bf_app,__bf_reason=pcall(function()return __require("Entry").run(__bf_notice)end)if not __bf_ok then __bf_notice("LOI ENTRY: "..__bf_string(__bf_app))if type(warn)
 =="function"then pcall(warn,"[BF-ENTRY] "..__bf_string(__bf_app))end return nil,__bf_app end return __bf_app,__bf_reason
--- BF_TOOLKIT_END_0_5_1
+-- BF_TOOLKIT_END_0_5_2
